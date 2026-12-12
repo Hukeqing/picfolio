@@ -1,0 +1,106 @@
+### Eagle import check
+# 仅统计匹配前缀的目录数量与 tags 规模，不读取每个 item 的 metadata
+# 建议先调用该接口确认数量，再启动导入任务
+POST http://localhost:4510/api/import/eagle/check
+Content-Type: application/json
+
+{
+  "root_dir": "/imports/example.library",
+  "folder_prefix": "EXAMPLE",
+  "skip_tag_import": false
+}
+
+### Eagle import execute (async task)
+# 按固定批次执行，返回 job_id；服务重启后从 checkpoint 继续
+POST http://localhost:4510/api/import/eagle
+Content-Type: application/json
+
+{
+  "root_dir": "/imports/example.library",
+  "folder_prefix": "EXAMPLE",
+  "skip_tag_import": false
+}
+
+### Force thumbnail refresh (async job)
+# 四个条件均可省略；提供多个条件时取交集。创建时间使用 Unix 秒闭区间。
+POST http://localhost:4510/api/snapshots/refresh
+Content-Type: application/json
+
+{
+  "start_item_id": 120,
+  "end_item_id": 260,
+  "created_at_start": 1777305600,
+  "created_at_end": 1777391999
+}
+
+### Reimport unsupported files (async task, whole year)
+# 扫描指定年份目录下的 .bin 文件，尝试用当前版本重新识别并导入
+# 立即返回 job_id，可通过 Job 详情查看进度和结果
+POST http://localhost:4510/api/import/unsupported
+Content-Type: application/json
+
+{
+  "year": 2026
+}
+
+### Reimport unsupported files (async task, month)
+POST http://localhost:4510/api/import/unsupported
+Content-Type: application/json
+
+{
+  "year": 2026,
+  "month": 3
+}
+
+### Reimport unsupported files (async task, day)
+POST http://localhost:4510/api/import/unsupported
+Content-Type: application/json
+
+{
+  "year": 2026,
+  "month": 3,
+  "day": 20
+}
+
+### Job list
+GET http://localhost:4510/api/jobs
+
+### 后台周期任务（分类为派生值，不新增数据库列）
+GET http://localhost:4510/api/jobs?category=background&page=1&page_size=100
+
+### 一次性手动任务（两类单独分页，避免周期任务被历史记录挤出）
+GET http://localhost:4510/api/jobs?category=one_off&page=1&page_size=50
+
+### Job detail
+GET http://localhost:4510/api/jobs/{{job_id}}
+
+### Job cancel
+POST http://localhost:4510/api/jobs/{{job_id}}/cancel
+
+### Retry failed job
+POST http://localhost:4510/api/jobs/{{job_id}}/retry
+
+### Run queued or retrying job immediately
+POST http://localhost:4510/api/jobs/{{job_id}}/run-now
+
+### Job delete (terminal jobs only)
+DELETE http://localhost:4510/api/jobs/{{job_id}}
+
+### 修改单个任务执行配置（缩略图周期任务）
+PUT http://localhost:4510/api/jobs/periodic-snapshot-0/config
+Content-Type: application/json
+
+{"batch_size":10,"max_batch_seconds":30,"schedule_interval_seconds":600}
+
+### 修改全局爬虫执行配置
+PUT http://localhost:4510/api/jobs/periodic-crawler-0/config
+Content-Type: application/json
+
+{"batch_size":10,"max_batch_seconds":60,"crawler":{"interval_seconds":3600,"discovery_accounts_per_run":10,"discovery_pages_per_account":2,"discovery_budget_seconds":30,"download_links_per_run":10,"download_budget_seconds":30,"network_failure_threshold":3,"max_feed_pages":50}}
+
+
+### 唯一事件调度 Job（ADMIN；不为每条事件创建 Job）
+GET http://localhost:4510/api/jobs/periodic-dispatch-events-0
+
+### 立即扫描事件（不提前执行未到期事件）
+POST http://localhost:4510/api/jobs/periodic-dispatch-events-0/run-now

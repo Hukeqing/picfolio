@@ -1,0 +1,50 @@
+.home__intake-preview .k-dialog {
+  width: min(1120px, 92vw);
+}
+
+.home__intake-preview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  height: min(65dvh, 720px);
+  min-height: 160px;
+}
+
+.home__intake-preview-image { min-width: 0; min-height: 0; }
+.home__intake-preview-image > p { color: var(--control-muted); text-align: center; }
+.home__intake-preview-rail { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; padding: 3px; }
+
+.home__intake-preview-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 6px; flex: 0 0 auto; }
+.home__intake-preview-row.is-readonly { grid-template-columns: minmax(0, 1fr); }
+
+.home__intake-preview-thumbnail {
+  position: relative;
+  flex: 0 0 auto;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  background: var(--control-surface);
+  color: var(--control-muted);
+  cursor: pointer;
+}
+
+.home__intake-preview-thumbnail img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home__intake-preview-thumbnail.is-current { border-color: var(--control-blue); box-shadow: 0 0 0 2px var(--control-blue-soft); }
+.home__intake-preview-thumbnail:focus-visible { outline: 2px solid var(--control-blue); outline-offset: 1px; }
+.home__intake-preview-thumbnail-number, .home__intake-preview-thumbnail-selected { position: absolute; top: 5px; padding: 2px 5px; border-radius: 999px; font-size: 11px; color: #fff; }
+.home__intake-preview-thumbnail-number { left: 5px; background: rgb(15 23 42 / 70%); }
+.home__intake-preview-thumbnail-selected { right: 5px; background: var(--control-blue); }
+.home__intake-preview-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.home__intake-preview-count { grid-column: 1; color: var(--control-muted); font-size: 12px; }
+.home__intake-preview-selection { min-height: 44px; }
+.home__intake-preview-close { grid-column: 2; justify-self: end; }
+
+@media (max-width: 540px) {
+  .home__intake-preview-layout { grid-template-columns: minmax(0, 1fr) 130px; height: 60dvh; }
+  .home__intake-preview-thumbnail { width: 60px; height: 60px; }
+  .home__intake-preview-footer { gap: 6px; }
+}

@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN session_tokens TEXT NOT NULL DEFAULT '[]';

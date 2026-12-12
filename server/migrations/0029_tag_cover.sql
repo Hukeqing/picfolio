@@ -1,0 +1,1 @@
+ALTER TABLE tags ADD COLUMN cover_item_id INTEGER;

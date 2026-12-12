@@ -1,0 +1,165 @@
+.k-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+  opacity: 1;
+  transition: opacity 210ms ease-out;
+}
+
+.k-dialog {
+  width: min(480px, 92vw);
+  max-height: calc(100dvh - 48px);
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  padding: 18px 20px 16px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  overflow: hidden;
+  transition: transform 210ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.k-dialog--sm {
+  width: min(380px, 92vw);
+}
+
+.k-dialog--md {
+  width: min(480px, 92vw);
+}
+
+.k-dialog--lg {
+  width: min(620px, 92vw);
+}
+
+.k-dialog--xl {
+  width: min(1200px, calc(100vw - 48px));
+}
+
+.k-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.k-dialog__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.k-dialog__close {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--control-border);
+  background: var(--control-surface);
+  color: var(--control-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color var(--control-transition), box-shadow var(--control-transition), color var(--control-transition), background-color var(--control-transition);
+}
+
+.k-dialog__close:hover,
+.k-dialog__close:focus-visible {
+  outline: none;
+  color: var(--control-blue);
+  border-color: #bfd4f6;
+  background: var(--control-blue-soft);
+  box-shadow: var(--control-focus-ring);
+}
+
+.k-dialog__body {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.k-dialog__description {
+  margin: 0;
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.k-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+@starting-style {
+  .k-dialog__overlay { opacity: 0; }
+  .k-dialog { transform: translateY(18px) scale(.975); }
+}
+
+.k-dialog__overlay[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: 150ms;
+  transition-timing-function: ease-in;
+}
+
+.k-dialog__overlay[data-closing] > .k-dialog {
+  height: var(--dialog-exit-height);
+  box-sizing: border-box;
+  transform: translateY(12px) scale(.98);
+  transition-duration: 150ms;
+  transition-timing-function: ease-in;
+}
+
+@media (max-width: 540px) {
+  .k-dialog {
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+  }
+
+  .k-dialog__footer {
+    justify-content: stretch;
+  }
+
+  .k-dialog__footer .k-button {
+    flex: 1 1 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-dialog__overlay, .k-dialog, .k-dialog__overlay[data-closing],
+  .k-dialog__overlay[data-closing] > .k-dialog { transition: none; }
+}
+
+[data-dialog-owner][data-dialog-exiting] { display: none !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .k-dialog--anchored {
+    --anchor-transform: translate(calc(var(--origin-x) - 50vw), calc(var(--origin-y) - 50dvh)) scale(.5);
+    --anchor-clip: inset(max(0px, calc(50% - var(--origin-height))) max(0px, calc(50% - var(--origin-width))) round 14px);
+    clip-path: inset(-48px round 16px);
+    transition-property: transform, clip-path;
+  }
+
+  @starting-style {
+    .k-dialog--anchored {
+      transform: var(--anchor-transform);
+      clip-path: var(--anchor-clip);
+    }
+  }
+
+  .k-dialog__overlay[data-closing] > .k-dialog--anchored {
+    transform: var(--anchor-transform);
+    clip-path: var(--anchor-clip);
+  }
+}

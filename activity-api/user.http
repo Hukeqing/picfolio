@@ -1,0 +1,151 @@
+# 在本地 http-client.private.env.json 中设置 admin_password、user_password 和 new_password。
+### 用户登录（管理员）
+# 作用：使用用户名/密码登录，成功后在响应中写入 Cookie: session-id
+# 参数：
+# - username: 用户名（string）
+# - password: 密码（string）
+# 返回示例：
+# {
+#   "username": "admin",
+#   "role": 5,
+#   "menu": [
+#     { "code": "pictures", "name": "图片库", "sub_menu": [] },
+#     { "code": "tags", "name": "标签", "sub_menu": [] },
+#     { "code": "settings", "name": "设置", "sub_menu": [] }
+#   ],
+#   "allowed_actions": ["upload_image", "register_user", "update_user_role"]
+# }
+# allowed_actions 枚举说明：
+# - upload_image: 可上传媒体（MANAGER/ADMIN）
+# - register_user: 可注册用户（ADMIN）
+# - update_user_role: 可修改用户身份（ADMIN）
+# - update_username: 可修改自己或他人用户名（仅 ADMIN）
+POST http://localhost:4510/api/user/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "{{admin_password}}"
+}
+
+### 用户登录（普通用户）
+# 作用：普通用户登录
+# 参数：
+# - username: 用户名（string）
+# - password: 密码（string）
+# 返回示例：
+# {
+#   "username": "user",
+#   "role": 3,
+#   "menu": [
+#     { "code": "pictures", "name": "图片库", "sub_menu": [] },
+#     { "code": "tags", "name": "标签", "sub_menu": [] }
+#   ],
+#   "allowed_actions": []
+# }
+# allowed_actions 枚举说明：
+# - upload_image: 可上传媒体（MANAGER/ADMIN）
+# - register_user: 可注册用户（ADMIN）
+# - update_user_role: 可修改用户身份（ADMIN）
+# - update_username: 可修改自己或他人用户名（仅 ADMIN）
+POST http://localhost:4510/api/user/login
+Content-Type: application/json
+
+{
+  "username": "user",
+  "password": "{{user_password}}"
+}
+
+### 管理员注册用户（需要管理员 session-id）
+# 作用：由管理员创建新用户，默认角色为 USER
+# 参数：
+# - username: 新用户名（string）
+# - password: 新密码（string）
+# 返回示例：200 OK（无响应体）
+POST http://localhost:4510/api/user/register
+Content-Type: application/json
+
+{
+  "username": "user",
+  "password": "{{user_password}}"
+}
+
+### 修改自身密码（非 ADMIN 需要 old_password）
+# 作用：登录用户修改自己的密码
+# 参数：
+# - old_password: 旧密码（string，非 ADMIN 必填）
+# - new_password: 新密码（string）
+# 返回示例：200 OK（无响应体）
+PUT http://localhost:4510/api/user/password
+Content-Type: application/json
+
+{
+  "old_password": "{{user_password}}",
+  "new_password": "{{new_password}}"
+}
+
+### 修改他人密码（仅 ADMIN，传 username，可不传 old_password）
+# 作用：管理员修改任意用户密码
+# 参数：
+# - username: 目标用户名（string）
+# - new_password: 新密码（string）
+# 返回示例：200 OK（无响应体）
+PUT http://localhost:4510/api/user/password
+Content-Type: application/json
+
+{
+  "username": "target_user",
+  "new_password": "{{new_password}}"
+}
+
+### 修改身份（仅 ADMIN）
+# 作用：管理员修改用户角色
+# 参数：
+# - username: 目标用户名（string）
+# - role: 角色枚举值（int）
+#   - 1 = UNKNOWN
+#   - 2 = VISITOR
+#   - 3 = USER
+#   - 4 = MANAGER
+#   - 5 = ADMIN
+# 返回示例：200 OK（无响应体）
+PUT http://localhost:4510/api/user/role
+Content-Type: application/json
+
+{
+  "username": "target_user",
+  "role": 3
+}
+
+### 获取当前登录用户信息
+# 作用：基于 Cookie 返回当前登录用户信息
+# 参数：无（从 session-id Cookie 获取）
+# 返回示例：
+# {
+#   "username": "admin",
+#   "role": 5,
+#   "menu": [
+#     { "code": "pictures", "name": "图片库", "sub_menu": [] },
+#     { "code": "tags", "name": "标签", "sub_menu": [] },
+#     { "code": "settings", "name": "设置", "sub_menu": [] }
+#   ],
+#   "allowed_actions": ["upload_image", "register_user", "update_user_role"]
+# }
+# allowed_actions 枚举说明：
+# - upload_image: 可上传媒体（MANAGER/ADMIN）
+# - register_user: 可注册用户（ADMIN）
+# - update_user_role: 可修改用户身份（ADMIN）
+# - update_username: 可修改自己或他人用户名（仅 ADMIN）
+GET http://localhost:4510/api/user/check
+
+###
+
+### 修改用户名（仅 ADMIN，含本人；普通用户不得改名）
+# 保留 ID、密码与现有会话；重名 409，非法/不存在 400
+PUT http://localhost:4510/api/user/username
+Content-Type: application/json
+
+{
+  "username": "current_name",
+  "new_username": "new_name"
+}

@@ -1,0 +1,81 @@
+@baseUrl = http://localhost:4510
+
+### 获取标签树（VISITOR 及以上）
+# 作用：获取树形标签列表（children）
+# 返回示例：200 OK（JSON 数组）
+GET {{baseUrl}}/api/tag/list
+
+### 获取标签封面（VISITOR+；优先有效手动封面，自动封面取标签及其后代关联的最新图片）
+POST {{baseUrl}}/api/tag/covers
+Content-Type: application/json
+
+{"tag_ids": [1, 2]}
+
+### 设置封面（ADMIN/MANAGER 或创建者；null 恢复自动选择）
+PUT {{baseUrl}}/api/tag/1/cover
+Content-Type: application/json
+
+{"item_id": null}
+
+### 创建标签（USER+）
+POST {{baseUrl}}/api/tag/add
+Content-Type: application/json
+
+{
+  "name": "TagName",
+  "parent_id": null,
+  "aliases": ["TagAlias", "別名"]
+}
+
+### 删除标签（ADMIN/MANAGER 或创建者本人）
+POST {{baseUrl}}/api/tag/delete/1
+
+### 原子编辑标签定义（ADMIN/MANAGER 或创建者本人）
+# expected 必须是上次读取的完整定义；被其他窗口修改时返回 409。
+PUT {{baseUrl}}/api/tag/1
+Content-Type: application/json
+
+{
+  "name": "TagName",
+  "parent_id": null,
+  "aliases": ["TagAlias", "別名"],
+  "expected": {"name": "TagName", "parent_id": null, "aliases": []}
+}
+
+### 原子追加别名（ADMIN/MANAGER 或创建者本人；同标签重复提交幂等）
+POST {{baseUrl}}/api/tag/1/aliases
+Content-Type: application/json
+
+{"alias": "AnotherAlias"}
+
+### 精确匹配名称/别名（VISITOR+；仅去除首尾空格；返回全部命中，matched 可有多个 candidates）
+POST {{baseUrl}}/api/tag/match
+Content-Type: application/json
+
+{"terms": ["TagName", "TagAlias", "UnknownTag"]}
+
+### 允许另一个标签共享相同别名（不得使用其他标签的主名称）
+POST {{baseUrl}}/api/tag/2/aliases
+Content-Type: application/json
+
+{"alias": "AnotherAlias"}
+
+### 共享词返回两个候选，status 仍为 matched
+POST {{baseUrl}}/api/tag/match
+Content-Type: application/json
+
+{"terms": ["AnotherAlias"]}
+
+### 批量更改上级标签（ADMIN/MANAGER 或所有目标的创建者本人）
+# 所有目标在同一事务提交；显式 null 可移到顶层。
+PUT {{baseUrl}}/api/tag/parents/batch
+Content-Type: application/json
+
+{"tag_ids": [7, 8], "parent_id": 3}
+
+### 合并标签（ADMIN/MANAGER 或所有所选标签的创建者本人）
+# 保留 target_tag_id，其他主名称和别名归入目标别名，迁移图片绑定和子标签；其他所选标签软删除。
+PUT {{baseUrl}}/api/tag/merge
+Content-Type: application/json
+
+{"tag_ids": [7, 8], "target_tag_id": 7}

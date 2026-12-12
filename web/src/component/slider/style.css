@@ -1,0 +1,105 @@
+.slider-field {
+  --slider-track: #dce4ee;
+  --slider-fill: var(--control-blue);
+  --slider-thumb: var(--control-blue);
+  --slider-error: var(--control-danger);
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.slider-field__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.slider-field__label {
+  font-size: 13px;
+  color: var(--control-muted);
+}
+
+.slider-field__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--control-text);
+}
+
+.slider-field__unit {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--control-muted);
+}
+
+.slider-field__control {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--slider-fill) 0%,
+    var(--slider-fill) var(--slider-progress, 0%),
+    var(--slider-track) var(--slider-progress, 0%),
+    var(--slider-track) 100%
+  );
+  outline: none;
+}
+
+.slider-field__control::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--slider-thumb);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+  cursor: pointer;
+}
+
+.slider-field__control::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--slider-thumb);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+  cursor: pointer;
+}
+
+.slider-field__control:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--slider-fill) 16%, transparent);
+}
+
+.slider-field__control:focus-visible::-moz-range-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--slider-fill) 16%, transparent);
+}
+
+.slider-field--error {
+  --slider-fill: var(--slider-error);
+  --slider-thumb: var(--slider-error);
+}
+
+.slider-field--disabled {
+  opacity: 0.75;
+}
+
+.slider-field--disabled .slider-field__control {
+  cursor: not-allowed;
+}
+
+.slider-field--disabled .slider-field__control::-webkit-slider-thumb {
+  cursor: not-allowed;
+}
+
+.slider-field--disabled .slider-field__control::-moz-range-thumb {
+  cursor: not-allowed;
+}

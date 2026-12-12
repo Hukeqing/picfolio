@@ -1,0 +1,90 @@
+# 在本地 http-client.private.env.json 中设置请求使用的秘密变量。
+@base = http://localhost:4510
+@channel_id = 1
+@room_id = 1
+@subscription_id = 1
+@event_id = replace-with-event-uuid
+
+### Requires an ADMIN session cookie from user.http. Never commit a real token.
+GET {{base}}/api/channel/providers
+
+### List Telegram Bots
+GET {{base}}/api/channel/connections?page=1&page_size=20
+
+### Create Bot (replace placeholder locally)
+POST {{base}}/api/channel/connections
+Content-Type: application/json
+
+{"name":"图片 Bot","token":"{{telegram_bot_token}}","enabled":false,"admin_user_ids":["123456789"]}
+
+### Update without changing token; use the version returned by GET
+PUT {{base}}/api/channel/connections/{{channel_id}}
+Content-Type: application/json
+
+{"name":"图片 Bot","enabled":true,"admin_user_ids":["123456789"],"expected_version":0}
+
+### Check connection; takeover is a separate explicit POST /takeover
+POST {{base}}/api/channel/connections/{{channel_id}}/check
+
+### Create target group; IDs below are fictional
+POST {{base}}/api/channel/rooms
+Content-Type: application/json
+
+{"channel_id":{{channel_id}},"kind":"group","external_id":"-10000001","sub_id":"","name":"分享群","enabled":true}
+
+### Verify target permissions
+POST {{base}}/api/channel/rooms/{{room_id}}/verify
+
+### Explicitly enqueue a real test message; repeat same request_id to deduplicate
+POST {{base}}/api/channel/rooms/{{room_id}}/test
+Content-Type: application/json
+
+{"request_id":"example-test-001"}
+
+### List rooms/subscriptions with server pagination
+GET {{base}}/api/channel/rooms?channel_id={{channel_id}}&page=1&page_size=20
+
+### Create an independent single-room subscription; replace Tag 7 with a valid ID
+POST {{base}}/api/channel/subscriptions
+Content-Type: application/json
+
+{"room_id":{{room_id}},"name":"风景推送","enabled":true,"triggers":["item_tags_changed","items_imported_created"],"condition":{"steps":[{"tag_ids":[7],"include_descendants":false}]},"template":"{{name}}\n{{tags}}","media_mode":"preview"}
+
+### Read-only preview (does not send); use an ordinary item or diff cover ID. Returns cover-first item_ids. Replace Tag ID
+POST {{base}}/api/channel/preview
+Content-Type: application/json
+
+{"subscription_id":{{subscription_id}},"item_id":41,"subscription":{"room_id":{{room_id}},"name":"风景推送","enabled":true,"triggers":["item_tags_changed"],"condition":{"steps":[{"tag_ids":[7],"include_descendants":false}]},"template":"{{name}}","media_mode":"preview"}}
+
+### Event execution evidence (queued_sends counts pending/retrying sends in the channel/room/subscription scope)
+GET {{base}}/api/channel/events?channel_id={{channel_id}}&page=1&page_size=20
+
+### Hide completed channel execution records in the selected scope; retains delivery evidence
+POST {{base}}/api/channel/events/clear?channel_id={{channel_id}}
+
+### Retry only if the record's allowed_operations permits it
+POST {{base}}/api/channel/events/{{event_id}}/retry
+Content-Type: application/json
+
+{"expected_version":0}
+
+### Explicitly resolve an uncertain send as already delivered (never silently resend)
+POST {{base}}/api/channel/events/{{event_id}}/resolve_sent
+Content-Type: application/json
+
+{"expected_version":0,"confirm":true}
+
+### Soft-delete subscription using its current version
+DELETE {{base}}/api/channel/subscriptions/{{subscription_id}}?expected_version=0
+
+### 缩略图完成后推送
+POST {{base}}/api/channel/subscriptions
+Content-Type: application/json
+
+{"room_id":{{room_id}},"name":"缩略图推送","enabled":true,"triggers":["thumbnail_generated"],"condition":{"steps":[{"thumbnail_ready":true}]},"template":"{{name}}","media_mode":"preview"}
+
+### Configure event-dispatch Telegram pacing (takes effect at the next claimed batch)
+PUT {{base}}/api/jobs/periodic-dispatch-events-0/config
+Content-Type: application/json
+
+{"batch_size":32,"max_batch_seconds":5,"telegram_pacing":{"chat_interval_ms":4000,"bot_interval_ms":100,"max_chat_interval_ms":60000,"retry_margin_ms":1000,"recovery_successes":20}}

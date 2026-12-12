@@ -1,0 +1,99 @@
+.k-radio {
+  width: 100%;
+  min-height: 38px;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  padding: 3px;
+  border: 1px solid var(--control-segment-border);
+  border-radius: 999px;
+  background: var(--control-segment-track);
+  box-shadow: var(--control-segment-track-shadow);
+  isolation: isolate;
+  position: relative;
+}
+
+.k-radio__indicator {
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--radio-option-count));
+  border-radius: 999px;
+  background: var(--control-surface);
+  box-shadow: var(--control-segment-active-shadow);
+  opacity: var(--radio-active-opacity);
+  pointer-events: none;
+  transform: translateX(var(--radio-active-offset));
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease;
+}
+
+.k-radio__option {
+  min-width: 0;
+  min-height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--control-segment-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 6px 12px;
+  text-align: center;
+  white-space: nowrap;
+  position: relative;
+  z-index: 1;
+  transition: background-color var(--control-transition), box-shadow var(--control-transition), color var(--control-transition), transform var(--control-transition);
+}
+
+.k-radio__option:hover:not(:disabled):not(.is-selected) {
+  background: var(--control-segment-hover);
+  color: var(--control-segment-hover-text);
+}
+
+.k-radio__option.is-selected {
+  color: var(--control-text);
+}
+
+.k-radio__option:focus-visible {
+  outline: 0;
+  box-shadow: var(--control-focus-ring);
+}
+
+.k-radio__option.is-selected:focus-visible {
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.16), 0 0 0 3px color-mix(in srgb, var(--control-blue) 18%, transparent);
+}
+
+.k-radio__option:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.k-radio--disabled {
+  border-color: var(--control-border);
+  background: var(--control-surface-muted);
+}
+
+.k-radio--disabled .k-radio__indicator {
+  background: #eef1f5;
+  box-shadow: none;
+}
+
+.k-radio__option:disabled {
+  color: var(--control-placeholder);
+  cursor: not-allowed;
+}
+
+.k-radio__option.is-selected:disabled {
+  color: #7b8799;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-radio__option,
+  .k-radio__indicator {
+    transition: none;
+  }
+}

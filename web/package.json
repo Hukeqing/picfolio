@@ -1,0 +1,26 @@
+{
+  "name": "picfolio-web",
+  "private": true,
+  "license": "MIT",
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test:unit": "tsc --outDir .unit-test-dist --noEmit false --module ESNext --target ES2020 --moduleResolution Bundler --skipLibCheck --jsx react-jsx tests/unit-runner.ts && node .unit-test-dist/tests/unit-runner.js",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pinyin-pro": "^3.28.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

@@ -1,0 +1,83 @@
+:root {
+  --progress-track: #e5e7eb;
+  --progress-fill: #2563eb;
+  --progress-success: #16a34a;
+  --progress-warning: #f97316;
+  --progress-error: #dc2626;
+  --progress-text: #111827;
+  --progress-muted: #6b7280;
+  --progress-bg: #ffffff;
+}
+
+.progress-bar {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: var(--progress-bg);
+}
+
+.progress-bar__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.progress-bar__label {
+  font-size: 13px;
+  color: var(--progress-muted);
+}
+
+.progress-bar__value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--progress-text);
+}
+
+.progress-bar__track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--progress-track);
+  overflow: hidden;
+}
+
+.progress-bar__fill {
+  position: absolute;
+  inset: 0;
+  width: 0;
+  background: var(--progress-fill);
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.progress-bar--success {
+  --progress-fill: var(--progress-success);
+}
+
+.progress-bar--warning {
+  --progress-fill: var(--progress-warning);
+}
+
+.progress-bar--error {
+  --progress-fill: var(--progress-error);
+}
+
+.progress-bar--sm {
+  padding: 10px 12px;
+}
+
+.progress-bar--sm .progress-bar__track {
+  height: 6px;
+}
+
+.progress-bar--lg {
+  padding: 14px 16px;
+}
+
+.progress-bar--lg .progress-bar__track {
+  height: 10px;
+}

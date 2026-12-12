@@ -1,0 +1,57 @@
+.k-pagination {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--control-segment-border);
+  border-radius: 24px;
+  background: var(--control-segment-track);
+  box-shadow: var(--control-segment-track-shadow);
+}
+
+.k-pagination__page {
+  min-width: 36px;
+  min-height: 30px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--control-segment-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--control-transition), color var(--control-transition), box-shadow var(--control-transition);
+}
+
+.k-pagination__page:hover:not([aria-current="page"]) {
+  background: var(--control-segment-hover);
+  color: var(--control-segment-hover-text);
+}
+
+.k-pagination__page[aria-current="page"] {
+  background: var(--control-surface);
+  color: var(--control-text);
+  box-shadow: var(--control-segment-active-shadow);
+  cursor: default;
+}
+
+.k-pagination__page:focus-visible {
+  outline: 0;
+  box-shadow: var(--control-focus-ring);
+}
+
+.k-pagination__page[aria-current="page"]:focus-visible {
+  box-shadow: var(--control-segment-active-shadow), var(--control-focus-ring);
+}
+
+@media (max-width: 640px) {
+  .k-pagination__page { min-width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-pagination__page { transition: none; }
+}

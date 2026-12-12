@@ -1,0 +1,385 @@
+@baseUrl = http://localhost:4510
+
+### 上传媒体（MANAGER+）
+# 作用：上传图片/视频文件并入库
+# 参数：
+# - 将本地测试图片放在已忽略的 resources/example.png，请求体为原始二进制
+# - Content-Type: 建议设置为真实类型（如 image/png）
+# 返回示例：200 OK（无响应体）
+POST {{baseUrl}}/api/item
+Content-Type: image/png
+
+< ./resources/example.png
+
+###
+
+### 分页查询媒体列表（VISITOR+）
+# 作用：分页查询媒体条目
+# 参数（Query）：
+# - page: 页码（int，默认 1）
+# - page_size: 每页数量（int，默认 10，最大 100）
+# - order: asc | desc（默认 desc）
+# - file_type: 文件类型枚举（int）
+#   - 图片：1=JPEG，2=PNG，3=WEBP，4=GIF，5=AVIF，6=HEIC
+#   - 视频：16777217=MP4，16777218=MKV，16777219=WEBM，16777220=AVI，16777221=MOV
+# - file_kind: 文件类别枚举（int，0=image，1=video）
+# - tag_ids: 逗号分隔 tag ids（string，例 "1,2,3"）
+# - start_time: 开始时间戳（秒）
+# - end_time: 结束时间戳（秒）
+# 返回示例（数组）：
+# [
+#   {
+#     "id": 1,
+#     "name": "2026-03-20 001",
+#     "created_at": "2026-03-20T10:00:00Z",
+#     "updated_at": "2026-03-20T10:00:00Z",
+#     "source_url": [],
+#     "width": 512,
+#     "height": 512,
+#     "duration": null,
+#     "file_type": 2,
+#     "file_path": "2026/03/20/001.png",
+#     "file_size": 123456,
+#     "creator": 1,
+#     "hash": "...",
+#     "allowed_actions": ["edit", "add_tag"]
+#   }
+# ]
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&order=desc&file_type=2
+
+###
+
+### 分页查询（升序示例）
+GET {{baseUrl}}/api/item/list?page=1&page_size=5&order=asc
+
+###
+
+### 分页查询（仅 PNG）
+GET {{baseUrl}}/api/item/list?page=1&page_size=20&file_type=2
+
+###
+
+### 分页查询（仅 JPEG）
+GET {{baseUrl}}/api/item/list?page=1&page_size=20&file_type=1
+
+###
+
+### 分页查询（无筛选）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10
+
+###
+
+### 分页查询（最大 page_size）
+GET {{baseUrl}}/api/item/list?page=1&page_size=100
+
+###
+
+### 分页查询（时间范围）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&start_time=0&end_time=9999999999
+
+###
+
+### 分页查询（仅开始时间）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&start_time=0
+
+###
+
+### 分页查询（仅结束时间）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&end_time=9999999999
+
+###
+
+### 分页查询（文件类型 + 时间范围）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&file_type=2&start_time=0&end_time=9999999999
+
+###
+
+### 分页查询（按文件类别：image）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&file_kind=0
+
+###
+
+### 分页查询（按文件类别：video）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&file_kind=1
+
+###
+
+### 分页查询（文件类别 + 时间范围）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&file_kind=0&start_time=0&end_time=9999999999
+
+###
+
+### 分页查询（按 tag_ids，OR 逻辑）
+GET {{baseUrl}}/api/item/list?page=1&page_size=10&tag_ids=1,2,5
+
+###
+
+### 获取单个媒体（VISITOR+）
+# 作用：按 id 获取媒体条目
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：
+# {
+#   "id": 1,
+#   "name": "2026-03-20 001",
+#   "created_at": "2026-03-20T10:00:00Z",
+#   "updated_at": "2026-03-20T10:00:00Z",
+#   "source_url": [],
+#   "width": 512,
+#   "height": 512,
+#   "duration": null,
+#   "file_type": 2,
+#   "file_path": "2026/03/20/001.png",
+#   "file_size": 123456,
+#   "creator": 1,
+#   "hash": "...",
+#   "allowed_actions": ["edit", "add_tag"]
+# }
+GET {{baseUrl}}/api/item/1
+
+###
+
+### 修改媒体名称（MANAGER+）
+# 作用：修改媒体条目名称
+# 参数：
+# - id: 媒体 id（path）
+# - name: 新名称（string）
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/item/1
+Content-Type: application/json
+
+{
+  "name": "new_name"
+}
+
+###
+
+### 删除媒体（MANAGER+）
+# 作用：将媒体移入回收站，保留文件、标签绑定和 Intake 关联
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：200 OK（无响应体）
+DELETE {{baseUrl}}/api/item/38
+
+###
+
+### 查询回收站（MANAGER+）
+# 返回已删除项目；每项包含 item、deleted_at 和 deleted_by
+GET {{baseUrl}}/api/item/trash
+
+###
+
+### 预览回收站媒体（MANAGER+）
+# 已软删除的图片优先返回已有缩略图；full=true 查看详情尺寸
+GET {{baseUrl}}/api/item/trash/38/preview?full=true
+
+###
+
+### 恢复回收站媒体（MANAGER+）
+# 作用：恢复原 Item ID、文件、标签和 Intake 关联；不会恢复此前的差分组关系
+POST {{baseUrl}}/api/item/38/restore
+
+###
+
+### 永久删除回收站媒体（MANAGER+）
+# 作用：真实删除媒体、图片标签关系及其文件，并清空 Intake 对该 Item 的引用；不可恢复
+DELETE {{baseUrl}}/api/item/38/purge
+
+###
+
+### 修改媒体 source_url（MANAGER+）
+# 作用：修改媒体条目 source_url
+# 参数：
+# - id: 媒体 id（path）
+# - source_url: 数组（每项包含 url 字段）
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/item/1/source-url
+Content-Type: application/json
+
+{
+  "source_url": [
+    { "url": "https://example.com/a.png" },
+    { "url": "https://example.com/b.png" }
+  ]
+}
+
+###
+
+### 获取媒体展示文件（VISITOR+）
+# 作用：按 id 获取媒体文件流；对部分类型会返回按需生成的 cover
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：文件流（非 JSON）
+GET {{baseUrl}}/api/item/detail/1
+
+###
+
+### 下载媒体原始文件（VISITOR+）
+# 作用：按 id 下载原始文件，不走 cover
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：文件流（非 JSON，带 attachment 响应头）
+GET {{baseUrl}}/api/item/download/1
+
+###
+
+### 获取媒体缩略图（VISITOR+）
+# 作用：按 id 获取缩略图文件流（PNG）
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：PNG 文件流（非 JSON）
+GET {{baseUrl}}/api/item/snapshot/1
+
+###
+
+### 查询媒体绑定的标签（VISITOR+）
+# 作用：获取指定媒体的 tag 列表
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例（数组）：
+# [
+#   {
+#     "id": 1,
+#     "name": "发色",
+#     "parent_id": null,
+#     "creator": 1,
+#     "is_delete": false,
+#     "created_at": "2026-03-20T10:00:00Z",
+#     "updated_at": "2026-03-20T10:00:00Z",
+#     "allowed_actions": ["delete"]
+#   }
+# ]
+GET {{baseUrl}}/api/item/1/tags
+
+###
+
+### 批量获取多个媒体各自的 tag（VISITOR+）
+# 作用：一次返回多个 item 的独立标签列表
+POST {{baseUrl}}/api/item/tags/batch/list
+Content-Type: application/json
+
+{
+  "item_ids": [1, 2, 3]
+}
+
+###
+
+### 批量管理多个媒体的 tag（USER+）
+# 作用：批量按最终结果同步多个 item 的标签
+# 参数：
+# - item_ids: 媒体 id 列表
+# - final_tag_ids: 最终保留的标签 id 列表，可以为空以移除所有公共标签
+# USER 只能移除本人创建的绑定。任一差分组成员的绑定越权时整批返回 403。
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/item/tags/batch
+Content-Type: application/json
+
+{
+  "item_ids": [1, 2, 3],
+  "final_tag_ids": [2, 4, 5]
+}
+
+###
+
+### 创建差分组（MANAGER+）
+# 作用：将多张图片组成差分组
+# 参数：
+# - cover_item_id: 差分组首图 item id
+# - item_ids: 组内 item ids，至少 2 个，必须包含 cover_item_id
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/diff-group/create
+Content-Type: application/json
+X-Picfolio-Trace-Id: diff-group-manual-test
+
+{
+  "cover_item_id": 1,
+  "item_ids": [1, 2, 3]
+}
+
+###
+
+### 将图片加入差分组（MANAGER+）
+# 作用：将单张图片加入指定首图对应的差分组
+# 参数：
+# - id: 待加入的媒体 id（path）
+# - diff_cover_id: 目标差分组首图 id
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/diff-group/assign/4
+Content-Type: application/json
+
+{
+  "diff_cover_id": 1
+}
+
+###
+
+### 将图片移出差分组（MANAGER+）
+# 作用：移出单张图片；如果移出首图，会自动重挂或解散
+# 参数：
+# - id: 媒体 id（path）
+# 返回示例：200 OK（无响应体）
+DELETE {{baseUrl}}/api/diff-group/remove/4
+
+###
+
+### 取消差分组（MANAGER+）
+# 作用：取消整个差分组，组内所有 item 的 diff_cover_id 都会改为 null
+# 参数：
+# - id: 差分组内任意媒体 id（path）
+# 返回示例：200 OK（无响应体）
+DELETE {{baseUrl}}/api/diff-group/dissolve/1
+
+###
+
+### 切换差分组首图（MANAGER+）
+# 作用：将差分组首图切换为组内另一张图片
+# 参数：
+# - id: 当前首图 id（path）
+# - new_cover_item_id: 新首图 item id
+# 返回示例：200 OK（无响应体）
+PUT {{baseUrl}}/api/diff-group/change/1/cover
+Content-Type: application/json
+
+{
+  "new_cover_item_id": 2
+}
+
+###
+
+### 调整组内顺序（MANAGER+）
+PUT {{baseUrl}}/api/diff-group/1/order
+Content-Type: application/json
+
+{"expected_item_ids":[1,2,3],"item_ids":[1,3,2]}
+
+###
+
+### 合并多个差分组及普通图片（MANAGER+）
+# group_cover_ids: 至少两个现有差分组首图，服务端展开全部成员
+# cover_item_id: 必须是 group_cover_ids 中的一个
+# item_ids: 可选的未分组图片；并发归属变化返回 409，整次回滚
+PUT {{baseUrl}}/api/diff-group/merge
+Content-Type: application/json
+
+{
+  "cover_item_id": 1,
+  "group_cover_ids": [1, 10],
+  "item_ids": [20]
+}
+
+### 合并图片：保留一张，汇入标签/来源，其余移入回收站（MANAGER+）
+# 仅处理 item_ids 所选图片，不展开差分组；target_item_id 必须在集合中
+# Tag 按 ID、链接去首尾空白后按完整字符串去重；整次事务提交
+PUT {{baseUrl}}/api/item/merge
+Content-Type: application/json
+
+{
+  "target_item_id": 12,
+  "item_ids": [12, 13, 18]
+}
+
+### 最近一年每日图片入库数量（VISITOR+；边界为本地每日零点的 Unix 秒）
+POST {{baseUrl}}/api/item/daily-added
+Content-Type: application/json
+
+{"boundaries": [1735689600, 1735776000, 1735862400]}

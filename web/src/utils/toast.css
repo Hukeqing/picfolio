@@ -1,0 +1,110 @@
+.k-toast-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  display: grid;
+  z-index: 1100;
+  pointer-events: none;
+}
+
+.k-toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 180ms ease;
+}
+
+.k-toast-slot--closing { grid-template-rows: 0fr; }
+.k-toast-slot__inner { min-height: 0; }
+
+.k-toast {
+  margin-bottom: 10px;
+  width: min(360px, 90vw);
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+  padding: 12px 14px 12px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  opacity: 1;
+  transform: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+  pointer-events: auto;
+}
+
+.k-toast--info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.k-toast--success {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.k-toast--warning {
+  border-color: #fed7aa;
+  background: #fff7ed;
+}
+
+.k-toast--error {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+@starting-style {
+  .k-toast { opacity: 0; transform: translateX(12px); }
+}
+
+.k-toast-slot--closing .k-toast {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+.k-toast__message {
+  margin: 0;
+  color: #1f2937;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.k-toast__close {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  color: #6b7280;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease, color 180ms ease, background-color 180ms ease;
+}
+
+.k-toast__close:hover,
+.k-toast__close:focus-visible {
+  outline: none;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #2563eb 18%, transparent);
+}
+
+@media (max-width: 540px) {
+  .k-toast-container {
+    right: 16px;
+    left: 16px;
+  }
+
+  .k-toast {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-toast-slot, .k-toast, .k-toast__close { transition: none; }
+  .k-toast-slot--closing .k-toast { transform: none; }
+}

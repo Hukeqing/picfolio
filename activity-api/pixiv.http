@@ -1,0 +1,81 @@
+@base_url = http://127.0.0.1:4510
+
+### 分页查看待审候选；一个来源链接一行。
+# status=staged 按 fetched_at 升序，同秒 ID 升序；响应含可空 fetched_at
+GET {{base_url}}/api/intakes?page=1&page_size=20&status=staged&provider=pixiv&artist=example
+
+### 手动添加 Pixiv 作品，可省略 https://；使用自己的平台凭据 ID。
+POST {{base_url}}/api/intakes
+Content-Type: application/json
+
+{"source_url":"pixiv.net/artworks/12345","credential_id":"replace-with-credential-id"}
+
+### 批量添加 Pixiv 作品（最多 1000 条）。按输入顺序返回 added、existing、duplicate、invalid。added 与 existing 都携带本人的记录 id，existing 的 intake_status 为收集状态。
+POST {{base_url}}/api/intakes/batch
+Content-Type: application/json
+
+{"source_urls":["https://www.pixiv.net/artworks/12345","www.pixiv.net/en/artworks/012345?ref=example","https://www.pixiv.net/artworks/67890","https://example.test/invalid"],"credential_id":"replace-with-credential-id"}
+
+### 匿名添加 X 图片帖。按帖子 ID 去重。
+POST {{base_url}}/api/intakes
+Content-Type: application/json
+
+{"source_url":"x.com/example/status/12345"}
+
+### 混合批量添加。凭据仅供 Pixiv 使用。
+POST {{base_url}}/api/intakes/batch
+Content-Type: application/json
+
+{"source_urls":["https://www.pixiv.net/artworks/12345","https://twitter.com/example/status/12345/photo/1"],"credential_id":"replace-with-credential-id"}
+
+### 添加 B 站公开动态和 CDN 图片直链，无需平台凭据。
+POST {{base_url}}/api/intakes/batch
+Content-Type: application/json
+
+{"source_urls":["https://t.bilibili.com/12345","https://www.bilibili.com/opus/12345","https://i0.hdslb.com/bfs/new_dyn/example.png@640w.webp","https://album.biliimg.com/bfs/album/example.png"]}
+
+### 搜索所有未隐藏历史（非当前页过滤），可组合状态与画师；% 和 _ 按普通字符匹配。
+GET {{base_url}}/api/intakes?page=1&page_size=20&q=example&status=failed&artist_id=12345
+
+### 查看逐媒体状态与结果。
+GET {{base_url}}/api/intakes/replace-with-intake-id
+
+### 暂存媒体预览。
+GET {{base_url}}/api/intakes/replace-with-intake-id/media/0/preview
+
+### 差分导入命中唯一已有组时保留原首图并加入原组；命中多个组返回409，不自动合并。
+### 批准部分媒体；两张以上可建差分组，也可指定导入时添加的 Tag。请求内同步入库，成功返回 imported 和逐媒体 Item 结果；新 Item 名称取作品标题。
+POST {{base_url}}/api/intakes/replace-with-intake-id/approve
+Content-Type: application/json
+
+{"selected_media_indexes":[0,2],"create_diff_group":true,"selected_tag_ids":[7,8]}
+
+### 拒绝整条来源链接。
+POST {{base_url}}/api/intakes/replace-with-intake-id/reject
+
+### 批准入库失败、且没有结果 Item 时重新审核。
+POST {{base_url}}/api/intakes/replace-with-intake-id/reopen-review
+
+### 重试失败详情/下载（排队下一轮），或同步重试已批准的本地入库。
+POST {{base_url}}/api/intakes/replace-with-intake-id/retry
+
+### 从批量添加结果打开已有记录，明确恢复本人已隐藏的失败项并重试。
+POST {{base_url}}/api/intakes/replace-with-hidden-failed-id/retry?restore_hidden=true
+
+### 仅隐藏已完成的导入历史，不删除去重行或 Item。
+DELETE {{base_url}}/api/intakes/replace-with-imported-intake-id
+
+###
+DELETE {{base_url}}/api/intakes/imported
+
+### 批量重试显式选中的失败记录（非失败状态跳过）
+POST {{base_url}}/api/intakes/batch/retry
+Content-Type: application/json
+
+{"mode":"ids","ids":[41,42]}
+
+### 隐藏当前筛选的全部历史（跨分页，排除未勾选项；仅终态可隐藏）
+POST {{base_url}}/api/intakes/batch/hide
+Content-Type: application/json
+
+{"mode":"filter","filter":{"q":"example","status":"failed","artist":"example","provider":"pixiv"},"excluded_ids":[42]}

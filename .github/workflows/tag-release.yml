@@ -1,0 +1,72 @@
+name: Create Release Tag
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: create-release-tag
+  cancel-in-progress: false
+
+jobs:
+  create-tag:
+    name: Create release tag
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.release.outputs.should_release }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Checkout pushed commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read release command
+        id: release
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          release_tag="$(printf '%s\n' "$COMMIT_MESSAGE" | sed -nE 's#^[[:space:]]*/release[[:space:]]+(v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?)[[:space:]]*$#\1#p' | head -n 1)"
+          if [[ -z "$release_tag" ]]; then
+            echo "No release command found; skipping tag creation."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Create and push tag
+        if: ${{ steps.release.outputs.should_release == 'true' }}
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          if git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "Tag already exists: $RELEASE_TAG"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE_TAG" "$RELEASE_SHA" -m "Release $RELEASE_TAG"
+          git push origin "$RELEASE_TAG"
+
+  build-docker:
+    name: Build and push Docker image
+    needs: create-tag
+    if: ${{ needs.create-tag.outputs.should_release == 'true' }}
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ needs.create-tag.outputs.tag }}
+    secrets: inherit
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [create-tag, build-docker]
+    if: ${{ needs.create-tag.outputs.should_release == 'true' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.create-tag.outputs.tag }}

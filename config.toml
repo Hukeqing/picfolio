@@ -1,0 +1,36 @@
+env = "dev"
+
+[storage]
+root = "./local_dev/storage"
+data_dir = "data"
+cache_dir = "cache"
+
+[logging]
+dir = "./local_dev/logs"
+
+# Development-only key. Production must override this with a private,
+# high-entropy PICFOLIO_PIXIV_ENCRYPTION_KEY value.
+[pixiv]
+# Minimum gap after each Pixiv HTTP request finishes; shared across all Jobs/accounts.
+request_interval_ms = 3000
+
+[pixiv.encryption]
+key = "picfolio-local-development-key-change-before-production"
+
+# Telegram credentials use the same configuration loader as Pixiv.
+# Set PICFOLIO_CHANNEL_ENCRYPTION_KEY (at least 16 non-whitespace characters).
+# Or configure [channel.encryption] with key = "..." outside source control.
+# Omitting it keeps the legacy development fallback; production has no fallback.
+
+[events]
+# Each event waits this long; later edits are separate events.
+delay_ms = 3000
+max_retries = 3
+terminal_retention_days = 7
+failed_retention_days = 30
+
+[jobs]
+# Background workers are allocated at startup.
+worker_concurrency = 2
+[jobs.kinds.dispatch_events]
+batch_size = 32

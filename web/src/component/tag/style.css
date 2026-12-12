@@ -1,0 +1,87 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tag--primary {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.tag--neutral {
+  border-color: #d1d5db;
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.tag__label {
+  min-width: 0;
+}
+
+.tag__remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  flex: 0 0 18px;
+  line-height: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.tag__remove > svg {
+  display: block;
+  flex: none;
+  box-sizing: content-box;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 50%;
+  background: var(--control-surface);
+  transition: transform 180ms ease, border-color var(--control-transition), background-color var(--control-transition);
+}
+
+.tag__remove:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.tag__remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 22%, transparent);
+  opacity: 1;
+}
+
+.tag__remove:hover:not(:disabled) > svg,
+.tag__remove:focus-visible > svg {
+  border-color: currentColor;
+  background: var(--control-blue-soft);
+  transform: scale(1.08) rotate(90deg);
+}
+.tag__remove:active:not(:disabled) > svg { transform: scale(0.88) rotate(90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tag__remove, .tag__remove > svg { transition: none; }
+  .tag__remove:is(:hover, :focus-visible, :active) > svg { transform: none; }
+}
+
+.tag--disabled {
+  opacity: 0.6;
+}
+
+.tag--disabled .tag__remove {
+  cursor: not-allowed;
+}

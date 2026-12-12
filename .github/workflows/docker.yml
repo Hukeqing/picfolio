@@ -1,0 +1,95 @@
+name: Build and Push Docker Image
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Resolve release tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TAG: ${{ github.ref_name }}
+        run: echo "tag=${INPUT_TAG:-$REF_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Cache web dependencies
+        id: web-dependencies
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: ${{ runner.os }}-node-20-web-${{ hashFiles('web/package-lock.json') }}
+
+      - name: Install web dependencies
+        if: ${{ steps.web-dependencies.outputs.cache-hit != 'true' }}
+        working-directory: web
+        run: npm ci --prefer-offline
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            server/target
+          key: ${{ runner.os }}-cargo-release-x86-64-baseline-v1-${{ hashFiles('server/Cargo.lock') }}
+
+      - name: Build artifacts
+        env:
+          PICFOLIO_SKIP_WEB_INSTALL: "1"
+          RUSTFLAGS: "-C target-cpu=x86-64"
+          CFLAGS_x86_64_unknown_linux_gnu: "-march=x86-64 -mtune=generic"
+        run: bash build_picfolio.sh
+
+      - name: Verify SQLite startup instruction baseline
+        run: bash scripts/check-sqlite-baseline.sh picfolio/picfolio
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to DockerHub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build docker and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ github.workspace }}
+          push: true
+          tags: |
+            ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}/picfolio:latest
+            ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}/picfolio:${{ steps.release.outputs.tag }}
+          cache-from: type=gha,scope=picfolio-image
+          cache-to: type=gha,mode=max,scope=picfolio-image

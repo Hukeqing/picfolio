@@ -1,0 +1,29 @@
+:root {
+  --control-text: #172033;
+  --control-muted: #7b8799;
+  --control-placeholder: #97a3b6;
+  --control-line: #d6dee9;
+  --control-border: #e3e9f1;
+  --control-surface: #ffffff;
+  --control-surface-muted: #f7f9fc;
+  --control-blue: #2563eb;
+  --control-blue-hover: #1d4ed8;
+  --control-blue-soft: #eff6ff;
+  --control-danger: #c2413a;
+  --control-danger-soft: #fff5f4;
+  --control-radius: 10px;
+  --control-focus-ring: 0 0 0 3px color-mix(in srgb, var(--control-blue) 12%, transparent);
+  --control-segment-border: #dfe5ee;
+  --control-segment-track: #f2f4f7;
+  --control-segment-track-shadow: inset 0 1px 1px rgb(15 23 42 / 0.04);
+  --control-segment-text: #667085;
+  --control-segment-hover-text: #344054;
+  --control-segment-hover: rgb(255 255 255 / 0.68);
+  --control-segment-active-shadow: 0 1px 3px rgb(15 23 42 / 0.16), 0 0 0 1px rgb(15 23 42 / 0.03);
+  --control-transition: 180ms ease;
+}
+
+@keyframes control-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

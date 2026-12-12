@@ -1,0 +1,10 @@
+# Only send runtime files produced by build_picfolio.sh to the image builder.
+**
+!Dockerfile
+!picfolio/picfolio
+!picfolio/config.toml
+!picfolio/LICENSE
+!picfolio/public/index.html
+!picfolio/public/picfolio-logo.png
+!picfolio/public/assets/*.js
+!picfolio/public/assets/*.css

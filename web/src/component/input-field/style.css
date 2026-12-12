@@ -1,0 +1,115 @@
+.input-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--control-line);
+  border-radius: var(--control-radius);
+  background: var(--control-surface);
+  padding: 10px 12px;
+  overflow: visible;
+  transition: border-color var(--control-transition), box-shadow var(--control-transition), background-color var(--control-transition);
+}
+
+.input-field__control {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--control-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.input-field__inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-field__addon {
+  flex: 0 0 auto;
+  color: var(--control-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.input-field__control::placeholder {
+  color: var(--control-placeholder);
+}
+
+.input-field__line {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
+  height: 5px;
+  background: var(--control-blue);
+  border-radius: 0 0 9px 9px;
+  transform-origin: center;
+  transform: scaleX(0);
+  transition: transform 220ms ease;
+}
+
+.input-field:focus-within {
+  border-color: var(--control-blue);
+  box-shadow: var(--control-focus-ring);
+}
+
+.input-field:focus-within .input-field__line {
+  transform: scaleX(1);
+}
+
+.input-field--error {
+  border-color: color-mix(in srgb, var(--control-danger) 80%, transparent);
+}
+
+.input-field--error .input-field__line {
+  background: var(--control-danger);
+}
+
+.input-field--error:focus-within {
+  border-color: var(--control-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--control-danger) 14%, transparent);
+}
+
+.input-field--error:focus-within .input-field__line {
+  transform: scaleX(1);
+}
+
+.input-field--disabled {
+  background: var(--control-surface-muted);
+  border-bottom-color: var(--control-border);
+  border-color: transparent;
+}
+
+.input-field--disabled .input-field__control {
+  color: var(--control-placeholder);
+  cursor: not-allowed;
+}
+
+.input-field--disabled .input-field__addon {
+  color: var(--control-placeholder);
+}
+
+.input-field--disabled .input-field__line {
+  background: var(--control-border);
+  transform: scaleX(0);
+}
+
+.input-field--disabled:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.input-field__message {
+  display: block;
+  margin-top: 8px;
+  color: var(--control-danger);
+  font-size: 12px;
+  line-height: 1.4;
+}

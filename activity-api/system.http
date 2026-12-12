@@ -1,0 +1,23 @@
+@baseUrl = http://localhost:4510
+
+### 获取当前版本
+# 返回示例：200 OK
+# 响应体：字符串（版本号）
+GET {{baseUrl}}/api/system/version
+
+###
+
+### 暂停周期任务（ADMIN；运行中的当前批次完成后停下）
+POST {{baseUrl}}/api/jobs/periodic-fetch-intake-0/pause
+
+### 恢复周期任务（ADMIN；保留 checkpoint，等待任务立即到期）
+POST {{baseUrl}}/api/jobs/periodic-fetch-intake-0/resume
+
+### 扫描指定存储日期的文件索引（ADMIN，只报告差异）
+POST {{baseUrl}}/api/file-index/scan
+Content-Type: application/json
+
+{
+  "start_date": "2025-01-01",
+  "end_date": "2025-01-07"
+}
