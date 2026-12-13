@@ -387,6 +387,7 @@ const PicturesSection = ({
   const quickTag = useQuickCreateTag(onTagsChange, onNavigate)
   const { openMenu } = useContextMenu()
   const [expandingId, setExpandingId] = useState<number | null>(null)
+  const detailMotion = useRef<Animation | null>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const origin = useRef<{ id: number; rect: DOMRect; src: string; aspect: number } | null>(null)
   const openPictureDetail = (item: ItemSummary, card: Element) => {
@@ -423,10 +424,12 @@ const PicturesSection = ({
         clipPath: `inset(${top}px ${bounds.width - left - width}px ${bounds.height - top - height}px ${left}px round ${7 / sx}px / ${7 / sy}px)`
       },
       { transform: 'none', clipPath: 'inset(0 round 0px)' }
-    ], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' })
+    ], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'backwards' })
+    detailMotion.current = animation
     setExpandingId(selectedItemId)
     animation.onfinish = () => setExpandingId(null)
     return () => {
+      detailMotion.current = null
       animation.onfinish = null
       animation.cancel()
       setExpandingId(null)
@@ -660,13 +663,26 @@ const PicturesSection = ({
 
     openMenu(event, { data: item, items: menuItems })
   }
-  const closeDetail = () => {
+  const returnToList = () => {
     const historyState = window.history.state as { picfolioReturnTo?: string } | null
     if (historyState?.picfolioReturnTo) {
       window.history.back()
       return
     }
     onNavigate('/pictures')
+  }
+
+  const closeDetail = () => {
+    const motion = detailMotion.current
+    if (!motion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      returnToList()
+      return
+    }
+    if (motion.playbackRate < 0) return
+    // Reuse the exact thumbnail crop and resume from the current frame on a quick close.
+    motion.onfinish = returnToList
+    motion.playbackRate = -1.3
+    motion.play()
   }
 
   useEffect(() => {

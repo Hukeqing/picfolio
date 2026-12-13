@@ -88,7 +88,19 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
       setIsNavDrawerOpen(false)
     }
   }
+  const [isRailExpanded, setIsRailExpanded] = useState(false)
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState(false)
+  useEffect(() => {
+    if (!isNavDrawerOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation()
+      setIsNavDrawerOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape, true)
+    return () => window.removeEventListener('keydown', closeOnEscape, true)
+  }, [isNavDrawerOpen])
   const [pageHeaderActionsHost, setPageHeaderActionsHost] = useState<HTMLDivElement | null>(null)
   const pageHeader = useMemo(() => {
     if (activeKey === 'me') {
@@ -973,16 +985,21 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
 
   return (
     <PageHeaderActionsContext.Provider value={pageHeaderActionsHost}>
-    <main className={`home ${pictures.selectedItemId !== null ? 'home--detail' : ''}`}>
-      <nav className="home__quick-nav" aria-label="快捷导航">
+    <main data-nav-open={isRailExpanded || undefined} className={`home ${pictures.selectedItemId !== null ? 'home--detail' : ''}`}>
+      <nav className="home__quick-nav" aria-label="快捷导航"
+        onKeyDown={(event) => { if (event.key === 'Escape') setIsRailExpanded(false) }}>
+        <button type="button" aria-expanded={isRailExpanded} aria-label={isRailExpanded ? '收起页面导航' : '展开页面导航'}
+          onClick={() => setIsRailExpanded((prev) => !prev)}>
+          <span className="home__menu-toggle-icon" aria-hidden="true">☰</span>
+        </button>
         {navItems.map((item) => {
           const links = item.children?.length ? item.children : [item]
           return links.map((link, index) => {
             const label = link === item ? item.label : `${item.label} · ${link.label}`
             const icon = index === 0 ? item.icon : link.icon
-            return icon ? <button key={link.key} type="button" aria-label={label} title={label}
+            return icon ? <button key={link.key} type="button" data-user={item.key === 'me' || undefined} aria-label={label} title={label}
               aria-current={link.key === activeNavKey ? 'page' : undefined}
-              onClick={() => selectNavItem(link.key)}>{icon}</button> : null
+              onClick={() => selectNavItem(link.key)}>{icon}<span className="home__quick-label">{label}</span></button> : null
           })
         })}
       </nav>
