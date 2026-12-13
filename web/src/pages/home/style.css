@@ -86,10 +86,15 @@
 .home__quick-nav { display: none; }
 
 @media (min-width: 1024px) {
-  .home:not(.home--detail) { padding-left: 54px; }
+  .home:not(.home--detail) { --nav-width: 38px; grid-template-columns: auto minmax(0, 1fr); }
+  .home:not(.home--detail)[data-nav-open] { --nav-width: 206px; }
+  .home:not(.home--detail) :is(.home__menu-toggle, .home__nav-drawer, .home__nav-backdrop) { display: none; }
   .home:not(.home--detail) .home__quick-nav {
-    position: absolute;
-    inset: 14px auto 14px 8px;
+    grid-row: 1 / -1;
+    margin: 4px 0 4px -2px;
+    min-height: 0;
+    width: var(--nav-width);
+    overflow-x: hidden;
     display: flex;
     flex-direction: column;
     gap: 5px;
@@ -110,11 +115,32 @@
     background: transparent;
     cursor: pointer;
   }
-  .home__quick-nav svg { width: 19px; height: 19px; }
+  .home__quick-nav svg { width: 19px; height: 19px; flex: none; }
+  .home__quick-nav button:not(:first-child) {
+    width: 100%;
+    justify-content: flex-start;
+    padding-inline: 9.5px;
+    gap: 12px;
+    border-radius: 19px;
+  }
+  .home__quick-label {
+    opacity: 0;
+    transform: translateX(-6px);
+    font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .home[data-nav-open] .home__quick-label { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .home__quick-nav { transition: width 220ms cubic-bezier(.2,.75,.25,1); }
+    .home__quick-label { transition: opacity 100ms ease, transform 160ms ease; }
+    .home[data-nav-open] .home__quick-label { transition-delay: 45ms; }
+  }
   .home__quick-nav button:hover { background: var(--control-surface-muted); color: var(--control-text); }
   .home__quick-nav button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
   .home__quick-nav button[aria-current] { color: #1d4ed8; background: #e6efff; }
-  .home__quick-nav button:first-child { order: 1; margin-top: auto; }
+  .home__quick-nav button[data-user] { order: 1; margin-top: auto; }
 }
 
 .home__nav-backdrop {

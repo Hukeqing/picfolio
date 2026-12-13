@@ -4,6 +4,25 @@
 
 React 和 TypeScript 构建网页界面，Rust 和 Actix Web 提供服务端，SQLite 保存目录、标签和任务状态。图片和缩略图保存在你配置的存储目录中。
 
+## Docker 快速启动
+
+直接使用 [998244353/picfolio](https://hub.docker.com/r/998244353/picfolio) 提供的 Linux x86-64 镜像，无需下载源码或自行构建。默认使用 `latest`，如需固定版本，可将它替换为已发布的版本号。
+
+先通过部署环境导出[所需变量](docs/server/operations.md#docker-与群晖项目)，将密钥单独备份。以下命令使用名为 `picfolio-data` 的卷创建新图库，仅向本机开放端口。
+
+```bash
+docker run --pull=always -d --name picfolio \
+  -p 127.0.0.1:4510:4510 \
+  -v picfolio-data:/data \
+  -e PICFOLIO_INITIAL_ADMIN_PASSWORD \
+  -e PICFOLIO_PIXIV_ENCRYPTION_KEY \
+  -e PICFOLIO_CHANNEL_ENCRYPTION_KEY \
+  998244353/picfolio:latest
+docker logs --tail 50 picfolio
+```
+
+启动后打开 [Picfolio](http://127.0.0.1:4510)，使用 `admin` 登录。容器已包含前端，无需启动 Vite。
+
 ## 从源码运行
 
 准备 Node.js 20、npm 和支持 Rust 2024 edition 的稳定版 Rust 工具链。在项目根目录使用 Bash 执行以下命令。空数据库首次启动需要通过环境变量提供至少 16 个字符的管理员密码。
@@ -23,29 +42,6 @@ npm --prefix web run dev
 ```
 
 打开 [本地开发页面](http://127.0.0.1:5173)，使用 `admin` 和首次启动时设置的密码登录。前端会把 API 请求转发至本地 4510 端口。
-
-## Docker
-
-从项目根目录构建本地镜像。在 Linux 主机上执行以下命令，服务端二进制的 CPU 架构应与运行镜像的架构一致。
-
-```bash
-bash build_picfolio.sh
-docker build -t picfolio:local .
-```
-
-首次启动前，在部署环境中设置管理员密码和加密密钥。用下面的命令将服务绑定到本机的 4510 端口，并使用命名卷保存图库。
-
-```bash
-docker run -d --name picfolio \
-  -p 127.0.0.1:4510:4510 \
-  -v picfolio-data:/data \
-  -e PICFOLIO_INITIAL_ADMIN_PASSWORD \
-  -e PICFOLIO_PIXIV_ENCRYPTION_KEY \
-  -e PICFOLIO_CHANNEL_ENCRYPTION_KEY \
-  picfolio:local
-```
-
-生产部署需配置稳定的 `PICFOLIO_PIXIV_ENCRYPTION_KEY` 并持久挂载 `/data`。启用 Telegram 渠道时还需设置独立的 `PICFOLIO_CHANNEL_ENCRYPTION_KEY`。Docker Hub 的镜像路径为 `<命名空间>/picfolio`。配置和部署步骤见[服务端运维文档](docs/server/operations.md)。
 
 ## 文档
 
