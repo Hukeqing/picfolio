@@ -42,7 +42,9 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [artistInput, setArtistInput] = useState('')
+  const [showTools, setShowTools] = useState(false)
   const [historyFilters, setHistoryFilters] = useState({ q: '', status: '', artistId: '', artist: '', provider: '' })
+  const filterCount = [historyFilters.artist, historyFilters.status, historyFilters.provider].filter(Boolean).length
   const historySelection = useIntakeHistorySelection(view, historyFilters)
   const [bulkAction, setBulkAction] = useState<'retry' | 'hide' | null>(null)
   const [bulkResult, setBulkResult] = useState<HistoryBatchResult | null>(null)
@@ -69,7 +71,8 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
   const [selected, setSelected] = useState<number[]>([])
   const [group, setGroup] = useState(false)
   const [groupManuallyOff, setGroupManuallyOff] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<number | 'all' | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<number | 'imported' | 'rejected' | null>(null)
+  const clearLabel = deleteTarget === 'imported' ? '已导入' : deleteTarget === 'rejected' ? '已拒绝' : ''
   const onUnauthorized = useCallback(() => onNavigate('/login'), [onNavigate])
   const tagSuggestions = useIntakeTagSuggestions(activeDetail, onUnauthorized, onTagsChange, detailArtistName)
   const { selectedTagIds, selectTags } = tagSuggestions
@@ -186,7 +189,7 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
     setBusy(true)
     try {
       const data = await request<IntakeTask>(`/api/intakes/${id}/${action}${restoreHidden ? '?restore_hidden=true' : ''}`, {
-        method: 'POST', timeoutMs: action === 'retry' ? 0 : undefined, onUnauthorized
+        method: 'POST', timeoutMs: 0, onUnauthorized
       })
       if (!data) {
         if (activeDetail?.id === id) {
@@ -196,7 +199,11 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
         await load()
         return
       }
-      toast(action === 'retry' ? data.status === 'imported' ? '导入完成。' : '已重新加入下载队列。' : '已返回待确认。', { type: 'success' })
+      const message = action === 'retry'
+        ? data.status === 'imported' ? '导入完成。' : '已重新加入下载队列。'
+        : data.status === 'staged' ? '已返回待确认。' : '暂存文件不完整，已重新排队解析。'
+      toast(message, { type: 'success' })
+      if (action === 'reopen-review') historySelection.clear()
       if (activeDetail?.id === id && sequence === detailSequence.current) {
         setDetail(data)
         if (action === 'reopen-review') {
@@ -210,17 +217,23 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
     } finally { setBusy(false) }
   }
 
-  const hideImported = async () => {
+  const hideHistory = async () => {
     if (deleteTarget === null) return
     setBusy(true)
     try {
-      const all = deleteTarget === 'all'
-      const data = await request<{ deleted_count: number }>(
-        all ? '/api/intakes/imported' : `/api/intakes/${deleteTarget}`,
-        { method: 'DELETE', expect: all ? 'json' : 'none', onUnauthorized }
-      )
+      const data = deleteTarget === 'rejected'
+        ? await request<HistoryBatchResult>('/api/intakes/batch/hide', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'filter', filter: { status: 'rejected' } }), onUnauthorized
+        })
+        : await request<{ deleted_count: number }>(
+          deleteTarget === 'imported' ? '/api/intakes/imported' : `/api/intakes/${deleteTarget}`,
+          { method: 'DELETE', expect: deleteTarget === 'imported' ? 'json' : 'none', onUnauthorized }
+        )
       if (!data) return
-      toast('已隐藏导入历史，项目和去重记录仍保留。', { type: 'success' })
+      toast(clearLabel ? `已清除${clearLabel}历史。` : '已隐藏此条历史。', { type: 'success' })
+      historySelection.clear()
+      setBulkResult(null)
       setDeleteTarget(null)
       await load()
     } finally { setBusy(false) }
@@ -253,6 +266,12 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
 
   const isEmpty = result.items.length === 0 && !loading
 
+  const collectionTools = <>
+    <Button disabled={busy} variant="primary" onClick={manual.show}>添加链接</Button>
+    <Button disabled={busy} variant="neutral" onClick={() => onNavigate('/settings')}>管理平台连接</Button>
+    <Button disabled={busy} variant="neutral" status={loading ? 'loading' : 'normal'} onClick={() => void load()}>刷新</Button>
+  </>
+
   const detail = activeDetail ?? exitingDetail
   return <section className={`home__panel home__panel--intakes${isEmpty ? ' home__panel--list-empty' : ''}`}>
     <div className="home__intakes-dashboard">
@@ -278,15 +297,17 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
           <Button variant="neutral" disabled={busy} onClick={() => { setSearchInput(''); setArtistInput(''); setHistoryFilters({ q: '', status: '', artistId: '', artist: '', provider: '' }); setPage(1) }}>清空筛选</Button>
           <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条记录`}</span>
         </form>}
-        <Button variant="primary" onClick={manual.show}>添加链接</Button>
-        {view === 'history' ? <Button variant="neutral" onClick={() => setDeleteTarget('all')}>清理全部已导入历史</Button> : null}
-        <Button variant="neutral" onClick={() => onNavigate('/settings')}>管理平台连接</Button>
-        <Button variant="neutral" status={loading ? 'loading' : 'normal'} onClick={() => void load()}>刷新</Button>
+        {view === 'history' ? <>
+          <Button variant="neutral" disabled={busy} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}>
+            筛选与更多{filterCount ? `（${filterCount}）` : ''}
+          </Button>
+          <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('imported')}>清除已导入</Button>
+          <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('rejected')}>清除已拒绝</Button>
+          <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条记录`}</span>
+        </> : collectionTools}
       </PageHeaderActions>
       <section className={`home__intakes-block${isEmpty ? ' home__list-block--empty' : ''}`}>
-
-
-        {view === 'history' ? <div className="home__intake-bulk-bar">
+        {view === 'history' && showTools ? <div className="home__intake-bulk-bar">
           <form className="home__intake-table-filters" onSubmit={(event) => {
             event.preventDefault()
             setHistoryFilters((prev) => ({ ...prev, artist: artistInput.trim() }))
@@ -302,10 +323,10 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
                 .filter(([key]) => key !== 'before_start').map(([key, label]) => ({ key, label }))]}
               onChange={(value) => { setHistoryFilters((prev) => ({ ...prev, status: value === 'all' ? '' : String(value) })); setPage(1) }} />
             <Button variant="neutral" disabled={busy} onClick={() => { setSearchInput(''); setArtistInput(''); setHistoryFilters({ q: '', status: '', artistId: '', artist: '', provider: '' }); setPage(1) }}>清空筛选</Button>
-            <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条记录`}</span>
           </form>
-          <Checkbox checked={pageChecked} indeterminate={!pageChecked && pageIds.some(historySelection.selected)} disabled={busy || loading || !pageIds.length} label="全选本页"
-            onChange={(checked) => historySelection.toggle(pageIds, checked)} />
+          {collectionTools}
+        </div> : null}
+        {view === 'history' && (selectedCount > 0 || historySelection.value.all) ? <div className="home__intake-bulk-bar">
           <Button variant="neutral" disabled={busy || loading || !result.total} onClick={historySelection.selectAll}>全选筛选结果（{result.total}）</Button>
           <span role="status">{historySelection.value.all ? `已选当前筛选全部记录${historySelection.value.excluded.length ? `，排除 ${historySelection.value.excluded.length} 条` : ''}` : `已选 ${selectedCount} 条`}</span>
           <Button variant="neutral" disabled={busy || (!historySelection.value.all && !selectedCount)} onClick={historySelection.clear}>取消选择</Button>
@@ -324,7 +345,13 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
             {view === 'pending' && result.items.length > 0 ? <IntakePendingCards items={result.items} busy={busy}
               formatTime={formatTime} onReview={(id) => void openDetail(id)} /> : view === 'history' && result.items.length > 0 ? (
             <div className="home__intakes-table-wrap"><table className="home__intakes-table">
-              <thead><tr><th className="home__intake-selection-cell">选择</th><th>来源内容</th><th>状态</th><th>媒体</th><th>发布时间</th><th>结果</th><th>操作</th></tr></thead>
+              <thead><tr>
+                <th className="home__intake-selection-cell">
+                  <Checkbox checked={pageChecked} indeterminate={!pageChecked && pageIds.some(historySelection.selected)}
+                    disabled={busy || loading} aria-label="全选本页" onChange={(checked) => historySelection.toggle(pageIds, checked)} />
+                </th>
+                <th>来源内容</th><th>状态</th><th>媒体</th><th>发布时间</th><th>结果</th><th>操作</th>
+              </tr></thead>
               <tbody>{result.items.map((intake) => <tr key={intake.id} className={historySelection.selected(intake.id) ? 'is-selected' : undefined}>
                 <td className="home__intake-selection-cell"><Checkbox checked={historySelection.selected(intake.id)}
                   aria-label={`选择历史记录：${intakeTitle(intake)}`} disabled={busy || loading}
@@ -336,6 +363,7 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
                 <td>{intake.media.filter((media) => media.item_id != null).length} 张已入库</td>
                 <td><div className="home__intake-actions">
                   <Button variant="neutral" onClick={() => void openDetail(intake.id)}>{intake.status === 'staged' ? '确认' : '详情'}</Button>
+                  {intake.status === 'rejected' ? <Button variant="neutral" disabled={busy} onClick={() => void actOnIntake(intake.id, 'reopen-review')}>恢复</Button> : null}
                   {intake.status === 'failed' ? <Button variant="neutral" status={busy ? 'disabled' : 'normal'} onClick={() => void actOnIntake(intake.id, 'retry')}>重试</Button> : null}
                   {['imported', 'rejected', 'failed'].includes(intake.status) ? <Button variant="neutral" onClick={() => setDeleteTarget(intake.id)}>隐藏</Button> : null}
                 </div></td>
@@ -405,7 +433,9 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
         {detail.status === 'staged' && !detail.review_decision ? <>
           <Button variant="neutral" status={busy || quickTag.creating || tagSuggestions.savingTag ? 'disabled' : 'normal'} onClick={() => void review('reject')}>拒绝整个链接</Button>
           <Button variant="primary" status={busy ? 'loading' : selected.length && !quickTag.creating && !tagSuggestions.savingTag && !tagSuggestions.loading ? 'normal' : 'disabled'} onClick={() => void review('approve')}>确认导入 {selected.length} 张</Button>
-        </> : detail.status === 'failed' ? <>
+        </> : detail.status === 'rejected' && !detail.history_hidden ?
+          <Button variant="primary" status={busy ? 'loading' : 'normal'} onClick={() => void actOnIntake(detail.id, 'reopen-review')}>恢复</Button>
+          : detail.status === 'failed' ? <>
           {!detail.history_hidden && detail.review_decision === 'approved' && detail.media.every((media) => media.item_id == null)
             ? <Button variant="neutral" status={busy ? 'disabled' : 'normal'} onClick={() => void actOnIntake(detail.id, 'reopen-review')}>重新审核</Button> : null}
           <Button variant="primary" status={busy ? 'loading' : 'normal'} onClick={() => void actOnIntake(detail.id, 'retry', detail.history_hidden)}>{detail.history_hidden ? '恢复到历史并重试' : '重试'}</Button>
@@ -507,14 +537,14 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
         { key: 'execute', label: bulkAction === 'retry' ? '确认重试' : '确认隐藏', variant: 'primary', status: busy ? 'loading' : 'normal', onClick: () => void runBatch() }
       ]} />
 
-    <Dialog open={deleteTarget !== null} title={deleteTarget === 'all' ? '隐藏全部已导入历史' : '隐藏历史记录'}
-      description={deleteTarget === 'all'
-        ? '隐藏全部已导入历史，不受当前搜索或筛选条件限制；已入库图片和防重复发现的数据仍保留。'
-        : '仅从任务列表隐藏这条记录；已入库图片和防重复发现的数据仍保留。'}
+    <Dialog open={deleteTarget !== null} title={clearLabel ? `清除全部${clearLabel}历史` : '隐藏历史记录'}
+      description={clearLabel
+        ? `将隐藏全部${clearLabel}记录，不受当前筛选限制。已入库图片和去重记录会保留。${deleteTarget === 'rejected' ? '清除后无法从历史页恢复这些记录。' : ''}`
+        : '仅从列表隐藏这条记录。已入库图片和去重记录会保留。'}
       onClose={() => !busy && setDeleteTarget(null)}
       actions={[
         { key: 'cancel', label: '取消', variant: 'neutral', onClick: () => setDeleteTarget(null) },
-        { key: 'hide', label: '隐藏', variant: 'danger', status: busy ? 'loading' : 'normal', onClick: () => void hideImported() }
+        { key: 'hide', label: clearLabel ? '清除' : '隐藏', variant: 'danger', status: busy ? 'loading' : 'normal', onClick: () => void hideHistory() }
       ]} />
   </section>
 }

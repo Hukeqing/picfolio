@@ -191,7 +191,7 @@ fn validate_definition(
         return Err(KError::BadRequest("主名称不能与其他标签的别名重名".into()));
     }
     let alias_is_name: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM tags WHERE NOT (is_delete = 1 AND merged_into_id IS NOT NULL) AND name IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR id != ?2))",
+        "SELECT EXISTS(SELECT 1 FROM tags WHERE is_delete = 0 AND name IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR id != ?2))",
         params![serde_json::to_string(&value.aliases)?, id], |row| row.get(0),
     ).map_err(db_error)?;
     if alias_is_name {
@@ -1159,7 +1159,8 @@ mod tests {
         service.soft_delete_tag(deleted).unwrap();
         service.merge_tags(&[a, b], b, 1, true).unwrap();
         service.append_alias(b, "extra").unwrap();
-        assert!(service.append_alias(b, "deleted").is_err());
+        service.append_alias(b, "deleted").unwrap();
+        assert!(service.insert_tag("deleted", None, 1).is_err());
         assert!(service.append_alias(b, "c").is_err());
         assert!(service.insert_tag("a", None, 1).is_err());
         let expected = read_tag(&db.pool.get().unwrap(), b).unwrap().definition();
@@ -1169,6 +1170,10 @@ mod tests {
             ..expected.clone()
         };
         service.update_definition(b, promoted, expected).unwrap();
+        assert_eq!(
+            service.ensure_tag_by_name("deleted", None, 1).unwrap().0,
+            deleted
+        );
         assert_eq!(service.ensure_tag_by_name("a", None, 1).unwrap().0, b);
         service.merge_tags(&[b, c], c, 1, true).unwrap();
         service.append_alias(c, "after-merge").unwrap();

@@ -1,6 +1,6 @@
 import { PageHeaderActionsContext } from './sections/PageHeaderActions'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import NavMenu from '../../component/nav-menu'
+import NavMenu, { type NavMenuItem } from '../../component/nav-menu'
 import NavigationIcon from './sections/NavigationIcon'
 import Logo from '../../component/logo'
 import type { SelectFieldOption } from '../../component/select-field'
@@ -43,7 +43,7 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
   }, [currentUser])
   const contentNavItems = useMemo(() => toNavMenuItems(currentUser?.menu ?? []), [currentUser?.menu])
   const userNavItem = useMemo(() => ({ key: 'me', label: userLabel, icon: <NavigationIcon name="user" /> }), [userLabel])
-  const navItems = useMemo(() => [userNavItem, ...contentNavItems.map(item => {
+  const navItems = useMemo<NavMenuItem[]>(() => [userNavItem, ...contentNavItems.map(item => {
     if (item.key === 'intakes') return { ...item, icon: <NavigationIcon name="intakes" />, children: [
       { key: 'intakes?view=pending', label: '待确认', icon: <NavigationIcon name="pending" /> }, { key: 'intakes?view=history', label: '历史', icon: <NavigationIcon name="history" /> }
     ] }
@@ -77,6 +77,16 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
     onNavigate(path)
     setSearch(`?view=${view}`)
     setIsNavDrawerOpen(false)
+  }
+  const activeNavKey = activeKey === 'intakes' ? `intakes?view=${intakeView}`
+    : activeKey === 'channels' ? `channels?view=${channelView}` : activeKey
+  const selectNavItem = (key: string) => {
+    const [page, query] = key.split('?')
+    if (query) navigateView(page, new URLSearchParams(query).get('view') ?? '')
+    else {
+      onNavigate(`/${key}`)
+      setIsNavDrawerOpen(false)
+    }
   }
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState(false)
   const [pageHeaderActionsHost, setPageHeaderActionsHost] = useState<HTMLDivElement | null>(null)
@@ -964,6 +974,18 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
   return (
     <PageHeaderActionsContext.Provider value={pageHeaderActionsHost}>
     <main className={`home ${pictures.selectedItemId !== null ? 'home--detail' : ''}`}>
+      <nav className="home__quick-nav" aria-label="快捷导航">
+        {navItems.map((item) => {
+          const links = item.children?.length ? item.children : [item]
+          return links.map((link, index) => {
+            const label = link === item ? item.label : `${item.label} · ${link.label}`
+            const icon = index === 0 ? item.icon : link.icon
+            return icon ? <button key={link.key} type="button" aria-label={label} title={label}
+              aria-current={link.key === activeNavKey ? 'page' : undefined}
+              onClick={() => selectNavItem(link.key)}>{icon}</button> : null
+          })
+        })}
+      </nav>
       {activeKey !== 'pictures' ? (
         <header className="home__header">
           <div className="home__header-left">
@@ -1003,7 +1025,7 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
           </button>
         </div>
         <div className="home__nav-drawer-body">
-          <NavMenu items={navItems} activeKey={activeKey === 'intakes' ? `intakes?view=${intakeView}` : activeKey === 'channels' ? `channels?view=${channelView}` : activeKey} onSelect={(key) => { const [page, query] = key.split('?'); if (query) navigateView(page, new URLSearchParams(query).get('view') ?? ''); else { onNavigate(`/${key}`); setIsNavDrawerOpen(false) } }} />
+          <NavMenu items={navItems} activeKey={activeNavKey} onSelect={selectNavItem} />
         </div>
       </aside>
 

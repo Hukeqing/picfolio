@@ -64,7 +64,7 @@ export default function IntakeSourceTags(props: Props) {
     if (triggerRef.current?.isConnected) triggerRef.current.focus()
     else summaryRef.current?.focus()
   }
-  return <><details className="home__intake-source-tags">
+  return <><details open={editable} className="home__intake-source-tags">
     <summary ref={summaryRef} className="home__intake-source-summary">
       <span className="home__intake-source-heading">
         <svg className="home__intake-source-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 4 4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>

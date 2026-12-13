@@ -153,12 +153,13 @@ pub async fn reject_intake(
 }
 
 pub async fn reopen_intake(
+    config: web::Data<AppConfig>,
     service: web::Data<IntakeService>,
     current: AuthedUser,
     path: web::Path<i64>,
 ) -> Result<impl Responder, KError> {
     require_admin(&current)?;
-    Success::json(service.reopen_review(current.0.id, *path)?)
+    blocking_intake(move || service.reopen_review(current.0.id, *path, &config.cache_dir())).await
 }
 
 #[derive(Default, Deserialize)]
@@ -333,6 +334,51 @@ mod tests {
         id
     }
 
+    #[test]
+    fn rejected_review_restores_complete_files_or_requeues_missing_files() {
+        let database = TestDatabase::new();
+        let service = IntakeService::new(database.pool.clone());
+        let cache = database.config().cache_dir();
+        let id = staged_intake(&database, 2, false);
+        service.review(1, id, None, false, &cache).unwrap();
+        assert!(service.reopen_review(2, id, &cache).is_err());
+        let restored = service.reopen_review(1, id, &cache).unwrap();
+        assert_eq!(restored.status, "staged");
+        assert!(restored.review_decision.is_none());
+        assert!(
+            restored
+                .media
+                .iter()
+                .all(|m| m.selected.is_none() && m.status == "staged")
+        );
+        assert!(service.reopen_review(1, id, &cache).is_err());
+        service.review(1, id, None, false, &cache).unwrap();
+        fs::remove_file(cache.join(format!("intake-staging/{id}/1/original"))).unwrap();
+        let queued = service.reopen_review(1, id, &cache).unwrap();
+        assert_eq!(queued.status, "queued");
+        assert!(queued.media.is_empty() && queued.media_count.is_none());
+        assert!(!cache.join(format!("intake-staging/{id}")).exists());
+        assert_eq!(service.claim_next().unwrap().unwrap().status, "resolving");
+    }
+
+    #[test]
+    fn clearing_rejections_only_hides_rejected_history_and_prevents_reopening() {
+        let database = TestDatabase::new();
+        let service = IntakeService::new(database.pool.clone());
+        let id = staged_intake(&database, 1, false);
+        let cache = database.config().cache_dir();
+        let selection =
+            serde_json::from_value(json!({"mode":"filter","filter":{"status":"rejected"}}))
+                .unwrap();
+        assert_eq!(service.batch_hide(1, &selection).unwrap().matched_count, 0);
+        service.review(1, id, None, false, &cache).unwrap();
+        assert_eq!(service.batch_hide(2, &selection).unwrap().matched_count, 0);
+        assert_eq!(service.batch_hide(1, &selection).unwrap().success_count, 1);
+        assert!(service.get(1, id).unwrap().history_hidden);
+        assert!(service.reopen_review(1, id, &cache).is_err());
+        assert_eq!(service.batch_hide(1, &selection).unwrap().matched_count, 0);
+    }
+
     #[actix_web::test]
     async fn manual_intake_requires_admin() {
         let database = TestDatabase::new();
@@ -482,7 +528,9 @@ mod tests {
             0
         );
         assert!(service.claim_next().unwrap().is_none());
-        service.reopen_review(1, id).unwrap();
+        service
+            .reopen_review(1, id, &database.config().cache_dir())
+            .unwrap();
         approve_intake(
             service.clone(),
             items,

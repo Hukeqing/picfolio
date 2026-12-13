@@ -53,7 +53,7 @@ Content-Type: application/json
 ### 拒绝整条来源链接。
 POST {{base_url}}/api/intakes/replace-with-intake-id/reject
 
-### 批准入库失败、且没有结果 Item 时重新审核。
+### 本人未隐藏且无结果 Item 的已拒绝记录恢复审核（文件完整时 staged，否则 queued），也适用于已批准但入库失败的记录。
 POST {{base_url}}/api/intakes/replace-with-intake-id/reopen-review
 
 ### 重试失败详情/下载（排队下一轮），或同步重试已批准的本地入库。
@@ -73,6 +73,12 @@ POST {{base_url}}/api/intakes/batch/retry
 Content-Type: application/json
 
 {"mode":"ids","ids":[41,42]}
+
+### 清除本人的全部已拒绝历史，清除后无法从历史页恢复。
+POST {{base_url}}/api/intakes/batch/hide
+Content-Type: application/json
+
+{"mode":"filter","filter":{"status":"rejected"}}
 
 ### 隐藏当前筛选的全部历史（跨分页，排除未勾选项；仅终态可隐藏）
 POST {{base_url}}/api/intakes/batch/hide

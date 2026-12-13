@@ -1113,20 +1113,10 @@ impl IntakeService {
         {
             return Err(KError::Conflict("Intake is not ready for review".into()));
         }
-        for media in &snapshot.media {
-            let expected_path = format!("intake-staging/{id}/{}/original", media.media_index);
-            if media.status != "staged"
-                || media.staging_path.as_deref() != Some(expected_path.as_str())
-                || !staging_file_matches(
-                    &cache_dir.join(expected_path),
-                    media.file_size.unwrap_or(0),
-                    media.content_hash.as_deref().unwrap_or_default(),
-                )
-            {
-                return Err(KError::Conflict(
-                    "A staged media file is missing or changed".into(),
-                ));
-            }
+        if !staging_complete(&snapshot, cache_dir) {
+            return Err(KError::Conflict(
+                "A staged media file is missing or changed".into(),
+            ));
         }
         let mut conn = self.db.get().map_err(db_error)?;
         let tx = conn
@@ -1215,23 +1205,19 @@ impl IntakeService {
         self.get(owner, id)
     }
 
-    pub fn reopen_review(&self, owner: i32, id: i64) -> Result<IntakeRecord, KError> {
-        let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
-        let mut record = tx
-            .query_row(
-                &format!("{SELECT_INTAKE} WHERE id = ?1 AND owner_user_id = ?2"),
-                params![id, owner],
-                IntakeRecord::from_row,
-            )
-            .optional()
-            .map_err(db_error)?
-            .ok_or_else(|| KError::NotFound("Intake not found".into()))?;
+    pub fn reopen_review(
+        &self,
+        owner: i32,
+        id: i64,
+        cache_dir: &Path,
+    ) -> Result<IntakeRecord, KError> {
+        let mut record = self.get(owner, id)?;
+        let rejected =
+            record.status == "rejected" && record.review_decision.as_deref() == Some("rejected");
+        let failed =
+            record.status == "failed" && record.review_decision.as_deref() == Some("approved");
         if record.history_hidden
-            || record.status != "failed"
-            || record.review_decision.as_deref() != Some("approved")
+            || !(rejected || failed)
             || record.media.iter().any(|media| media.item_id.is_some())
         {
             return Err(KError::Conflict("This intake cannot be reopened".into()));
@@ -1242,9 +1228,41 @@ impl IntakeService {
                 media.status = "staged".into();
             }
         }
-        tx.execute("UPDATE intakes SET media_json = ?1, review_decision = NULL, import_options_json = '{}', reviewed_by = NULL, reviewed_at = NULL, status = 'staged', error = NULL, state_version = state_version + 1, updated_at = ?2 WHERE id = ?3",
-            params![serde_json::to_string(&record.media)?, Utc::now().timestamp(), id]).map_err(db_error)?;
+        // Hash outside the write transaction, then guard against concurrent review or hiding.
+        let requeue = rejected && !staging_complete(&record, cache_dir);
+        let mut conn = self.db.get().map_err(db_error)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        let status = if requeue { "queued" } else { "staged" };
+        if requeue {
+            record.media.clear();
+        }
+        let changed = tx.execute("UPDATE intakes SET media_json = ?1, review_decision = NULL, import_options_json = '{}',
+            reviewed_by = NULL, reviewed_at = NULL, status = ?2, error = NULL, next_retry_at = NULL,
+            media_count = CASE WHEN ?3 THEN NULL ELSE media_count END,
+            fetched_at = CASE WHEN ?3 THEN NULL ELSE fetched_at END,
+            attempt_count = CASE WHEN ?3 THEN 0 ELSE attempt_count END,
+            state_version = state_version + 1, updated_at = ?4
+            WHERE id = ?5 AND owner_user_id = ?6 AND state_version = ?7 AND history_hidden_at IS NULL AND status = ?8",
+            params![serde_json::to_string(&record.media)?, status, requeue, Utc::now().timestamp(), id, owner, record.state_version, record.status]).map_err(db_error)?;
+        if changed != 1 {
+            return Err(KError::Conflict("Intake changed during review".into()));
+        }
+        if requeue {
+            // The downloader reuses files by index. Never reuse a partial or changed set.
+            let staging = cache_dir.join("intake-staging").join(id.to_string());
+            if staging.try_exists()? {
+                let quarantine = cache_dir.join("intake-quarantine");
+                fs::create_dir_all(&quarantine)?;
+                fs::rename(
+                    staging,
+                    quarantine.join(format!("intake-{id}-{}", Uuid::new_v4().simple())),
+                )?;
+            }
+        }
         tx.commit().map_err(db_error)?;
+        drop(conn);
         self.get(owner, id)
     }
 
@@ -1338,8 +1356,8 @@ impl IntakeService {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
-        for (id, _) in targets {
-            let changed = tx.execute("UPDATE intakes SET history_hidden_at = ?1, updated_at = ?1 WHERE id = ?2 AND owner_user_id = ?3 AND history_hidden_at IS NULL AND status IN ('imported', 'rejected', 'failed')", params![Utc::now().timestamp(), id, owner]).map_err(db_error)?;
+        for (id, status) in targets {
+            let changed = tx.execute("UPDATE intakes SET history_hidden_at = ?1, updated_at = ?1 WHERE id = ?2 AND owner_user_id = ?3 AND history_hidden_at IS NULL AND status = ?4 AND status IN ('imported', 'rejected', 'failed')", params![Utc::now().timestamp(), id, owner, status]).map_err(db_error)?;
             if changed == 1 {
                 result.success_count += 1;
             } else {
@@ -1372,6 +1390,24 @@ impl IntakeService {
         }
         Ok(changed)
     }
+}
+
+fn staging_complete(record: &IntakeRecord, cache_dir: &Path) -> bool {
+    !record.media.is_empty()
+        && record.media_count == Some(record.media.len())
+        && record.media.iter().all(|media| {
+            let expected = format!(
+                "intake-staging/{}/{}/original",
+                record.id, media.media_index
+            );
+            media.status == "staged"
+                && media.staging_path.as_deref() == Some(expected.as_str())
+                && staging_file_matches(
+                    &cache_dir.join(expected),
+                    media.file_size.unwrap_or(0),
+                    media.content_hash.as_deref().unwrap_or_default(),
+                )
+        })
 }
 
 fn staging_file_matches(path: &Path, expected_size: i64, expected_hash: &str) -> bool {

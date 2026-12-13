@@ -54,7 +54,7 @@ Content-Type: application/json
 
 {"terms": ["TagName", "TagAlias", "UnknownTag"]}
 
-### 允许另一个标签共享相同别名（不得使用其他标签的主名称）
+### 允许另一个标签共享相同别名（不得使用其他活动标签的主名称，已软删除标签的主名称可用）
 POST {{baseUrl}}/api/tag/2/aliases
 Content-Type: application/json
 
