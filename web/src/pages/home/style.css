@@ -86,10 +86,10 @@
 .home__quick-nav { display: none; }
 
 @media (min-width: 1024px) {
-  .home:not(.home--detail) { --nav-width: 38px; grid-template-columns: auto minmax(0, 1fr); }
-  .home:not(.home--detail)[data-nav-open] { --nav-width: 206px; }
-  .home:not(.home--detail) :is(.home__menu-toggle, .home__nav-drawer, .home__nav-backdrop) { display: none; }
-  .home:not(.home--detail) .home__quick-nav {
+  .home { --nav-width: 38px; grid-template-columns: auto minmax(0, 1fr); }
+  .home[data-nav-open] { --nav-width: 206px; }
+  .home :is(.home__menu-toggle, .home__nav-drawer, .home__nav-backdrop) { display: none; }
+  .home .home__quick-nav {
     grid-row: 1 / -1;
     margin: 4px 0 4px -2px;
     min-height: 0;

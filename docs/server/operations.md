@@ -122,6 +122,10 @@ YYYY/MM/DD/<name>.<ext>
 
 ## Docker 与群晖项目
 
+### 脚本部署
+
+[启动脚本](../../start_picfolio.sh) 使用本机 Docker Compose 项目 `picfolio-quickstart`。首次运行自动生成三项独立随机值，后续运行拉取 `latest` 并复用原目录。使用 `docker logs --tail 50 picfolio` 检查启动日志。备份前执行 `docker stop picfolio`，备份范围包括隐藏文件 `~/.picfolio/.env` 和整个 `~/.picfolio/data`。若目录不完整，先恢复备份，避免生成与原图库不匹配的密钥。
+
 新仓库首次仅推送 `main`，使用普通提交信息即可运行 CI；Docker 发布由 `v*` 标签、主分支提交中独占一行的 `/release vX.Y.Z`，或手动运行镜像工作流触发。
 
 发布前在 GitHub 仓库 Secrets 设置 `DOCKERHUB_USERNAME` 和有推送权限的 `DOCKERHUB_TOKEN`；向组织发布时另设仓库变量 `DOCKERHUB_NAMESPACE`。镜像发布为 `<命名空间>/picfolio:<版本>` 和 `<命名空间>/picfolio:latest`。Docker 构建上下文从 `build_picfolio.sh` 的输出中选取程序、许可证、默认配置和前端构建文件。容器工作目录为 `/app/picfolio`，默认存储卷挂载点为 `/data`。
