@@ -387,6 +387,7 @@ const PicturesSection = ({
   const quickTag = useQuickCreateTag(onTagsChange, onNavigate)
   const { openMenu } = useContextMenu()
   const [expandingId, setExpandingId] = useState<number | null>(null)
+  const closeTimer = useRef<number | undefined>(undefined)
   const detailMotion = useRef<Animation | null>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const origin = useRef<{ id: number; rect: DOMRect; src: string; aspect: number } | null>(null)
@@ -429,6 +430,7 @@ const PicturesSection = ({
     setExpandingId(selectedItemId)
     animation.onfinish = () => setExpandingId(null)
     return () => {
+      window.clearTimeout(closeTimer.current)
       detailMotion.current = null
       animation.onfinish = null
       animation.cancel()
@@ -680,7 +682,14 @@ const PicturesSection = ({
     }
     if (motion.playbackRate < 0) return
     // Reuse the exact thumbnail crop and resume from the current frame on a quick close.
-    motion.onfinish = returnToList
+    // Safari can suspend animation frames while the page is obscured.
+    const finishClose = () => {
+      window.clearTimeout(closeTimer.current)
+      motion.onfinish = null
+      returnToList()
+    }
+    closeTimer.current = window.setTimeout(finishClose, 450)
+    motion.onfinish = finishClose
     motion.playbackRate = -1.3
     motion.play()
   }

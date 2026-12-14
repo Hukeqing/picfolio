@@ -987,7 +987,12 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
     <PageHeaderActionsContext.Provider value={pageHeaderActionsHost}>
     <main data-nav-open={isRailExpanded || undefined} className={`home ${pictures.selectedItemId !== null ? 'home--detail' : ''}`}>
       <nav className="home__quick-nav" aria-label="快捷导航"
-        onKeyDown={(event) => { if (event.key === 'Escape') setIsRailExpanded(false) }}>
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && isRailExpanded) {
+            event.stopPropagation()
+            setIsRailExpanded(false)
+          }
+        }}>
         <button type="button" aria-expanded={isRailExpanded} aria-label={isRailExpanded ? '收起页面导航' : '展开页面导航'}
           onClick={() => setIsRailExpanded((prev) => !prev)}>
           <span className="home__menu-toggle-icon" aria-hidden="true">☰</span>

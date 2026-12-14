@@ -8,6 +8,24 @@ React 和 TypeScript 构建网页界面，Rust 和 Actix Web 提供服务端，S
 
 直接使用 [998244353/picfolio](https://hub.docker.com/r/998244353/picfolio) 提供的 Linux x86-64 镜像，无需下载源码或自行构建。默认使用 `latest`，如需固定版本，可将它替换为已发布的版本号。
 
+### 一键启动与更新
+
+在安装了 Bash、OpenSSL 和 Docker Compose v2（支持 `--wait`）的主机上，下载脚本并运行。已有源码可直接执行 `bash start_picfolio.sh`。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Hukeqing/picfolio/main/start_picfolio.sh -o start_picfolio.sh && bash start_picfolio.sh
+```
+
+打开 [Picfolio](http://127.0.0.1:4510)，使用 `admin` 登录。运行以下命令查看初始密码，登录后请修改密码。
+
+```bash
+grep '^PICFOLIO_INITIAL_ADMIN_PASSWORD=' "$HOME/.picfolio/.env"
+```
+
+脚本仅监听本机端口。图库保存在 `~/.picfolio/data`，初始密码和两把加密密钥保存在 `~/.picfolio/.env`。更新前请[停机备份](docs/server/operations.md#脚本部署)整个 `~/.picfolio`，再用同一系统用户重新运行脚本。已有其他部署请沿用原挂载和密钥，脚本不会接管同名容器。
+
+### 手动启动
+
 先通过部署环境导出[所需变量](docs/server/operations.md#docker-与群晖项目)，将密钥单独备份。以下命令使用名为 `picfolio-data` 的卷创建新图库，仅向本机开放端口。
 
 ```bash
