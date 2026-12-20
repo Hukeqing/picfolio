@@ -55,34 +55,27 @@ export function useIntakeTagSuggestions(detail: IntakeTask | null, onUnauthorize
     session.current.edit()
     setSelectedTagIds((prev) => mergeSuggestedTags(prev, matchedTagIds(matches)))
   }
-  const appendAlias = async (term: string, tagIds: number[]) => {
-    if (!detail || detail.status !== 'staged' || detail.review_decision || savingTag || !tagIds.length) return false
+  const appendAlias = async (term: string, tagId: number) => {
+    if (!detail || detail.status !== 'staged' || detail.review_decision || savingTag || !Number.isSafeInteger(tagId) || tagId <= 0) return false
     const intake = detail
     const contextKey = key
     const context = session.current.context()
-    const ids = Array.from(new Set(tagIds))
-    const savedIds: number[] = []
     setSavingTag(true)
     session.current.edit()
     try {
-      // Each append is independently authorized and idempotent; retain successful writes on retry.
-      for (const tagId of ids) {
-        const saved = await request(`/api/tag/${tagId}/aliases`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ alias: term }), expect: 'none', onUnauthorized
-        })
-        if (!saved) break
-        savedIds.push(tagId)
-      }
-      if (savedIds.length) await onTagsChange()
-      if (!session.current.isCurrentContext(context)) return savedIds.length === ids.length
-      setSelectedTagIds((prev) => mergeSuggestedTags(prev, savedIds))
-      if (savedIds.length) await matchTags(intake, false, contextKey)
-      if (!session.current.isCurrentContext(context)) return savedIds.length === ids.length
-      if (savedIds.length !== ids.length) {
-        setError(savedIds.length ? `已关联 ${savedIds.length} 个标签，其余未完成。已保存的关联不会撤销，可重试。` : '关联未完成，请检查错误信息后重试。')
+      const saved = await request(`/api/tag/${tagId}/aliases`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias: term }), expect: 'none', onUnauthorized
+      })
+      if (!saved) {
+        if (session.current.isCurrentContext(context)) setError('关联未完成，请检查错误信息后重试。')
         return false
       }
+      await onTagsChange()
+      if (!session.current.isCurrentContext(context)) return true
+      setSelectedTagIds((prev) => mergeSuggestedTags(prev, [tagId]))
+      await matchTags(intake, false, contextKey)
+      if (!session.current.isCurrentContext(context)) return true
       toast('标签关联已保存。', { type: 'success' })
       return true
     } finally { setSavingTag(false) }

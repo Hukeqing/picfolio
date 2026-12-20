@@ -16,13 +16,13 @@ type Props = {
   editable: boolean; disabled: boolean; savingTag: boolean; tagTree: TagTreeNode[]
   selectedTagIds: number[]
   onRematch: () => void; onAddSuggestions: () => void
-  onAppendAlias: (term: string, ids: number[]) => Promise<boolean>
+  onAppendAlias: (term: string, tagId: number) => Promise<boolean>
   onCreateTag: (term: string, name: string, parentId: number | null) => Promise<boolean>
   onEditorOpenChange: (open: boolean) => void
 }
 export default function IntakeSourceTags(props: Props) {
   const { artistName = '', terms, matches, loading, error, editable, disabled, savingTag, tagTree, selectedTagIds, onRematch, onAddSuggestions, onAppendAlias, onCreateTag, onEditorOpenChange } = props
-  const [linking, setLinking] = useState<{ term: string; tagIds: string[]; mode: string; name: string; parentId: string } | null>(null)
+  const [linking, setLinking] = useState<{ term: string; tagId: string; mode: string; name: string; parentId: string } | null>(null)
   const [showAllTerms, setShowAllTerms] = useState(false)
   const groupsId = useId()
   const summaryRef = useRef<HTMLElement>(null)
@@ -36,7 +36,7 @@ export default function IntakeSourceTags(props: Props) {
   }, [editorOpen, onEditorOpenChange])
   if (!terms.length) return null
   const blocked = disabled || savingTag
-  const paths = linking?.tagIds.map((id) => findTagPath(tagTree, Number(id)).map((tag) => tag.name).join(' / ')).filter(Boolean) ?? []
+  const path = linking?.tagId ? findTagPath(tagTree, Number(linking.tagId)).map((tag) => tag.name).join(' / ') : ''
   const artistTerm = artistName.trim()
   const sourceTerms = Array.from(new Set(terms)).filter((term) => term !== artistTerm)
   // Keep actionable terms first, and keep the artist visible outside the preview limit.
@@ -57,7 +57,7 @@ export default function IntakeSourceTags(props: Props) {
   const saveEditor = async () => {
     if (!linking || blocked) return
     const saved = linking.mode === 'existing'
-      ? await onAppendAlias(linking.term, linking.tagIds.map(Number))
+      ? await onAppendAlias(linking.term, Number(linking.tagId))
       : await onCreateTag(linking.term, linking.name, linking.parentId === 'root' ? null : Number(linking.parentId))
     if (!saved) return
     setLinking(null)
@@ -106,7 +106,7 @@ export default function IntakeSourceTags(props: Props) {
                 className={`home__intake-source-chip${selected ? ' is-linking' : ''}`}
                 aria-label={`${matched ? '管理匹配标签' : '处理未匹配标签'}：${term}`}
                 title="使用已有标签或新建标签" status={blocked ? 'disabled' : 'normal'}
-                onClick={(event) => { triggerRef.current = event.currentTarget; setLinking({ term, tagIds: [], mode: 'existing', name: term, parentId: 'root' }) }}>{content}</Button>
+                onClick={(event) => { triggerRef.current = event.currentTarget; setLinking({ term, tagId: '', mode: 'existing', name: term, parentId: 'root' }) }}>{content}</Button>
                 : <span key={term}>
                     <Tag variant={matched ? 'primary' : 'neutral'} className="home__intake-source-chip">{content}</Tag>
                   </span>
@@ -128,7 +128,7 @@ export default function IntakeSourceTags(props: Props) {
         actions={linking ? [
           { key: 'cancel', label: '取消', variant: 'neutral', status: blocked ? 'disabled' : 'normal', onClick: closeEditor },
           { key: 'save', label: linking.mode === 'existing' ? '关联并选中' : '新建并使用', variant: 'primary',
-            status: savingTag ? 'loading' : disabled || (linking.mode === 'existing' ? !linking.tagIds.length : !linking.name.trim()) ? 'disabled' : 'normal', onClick: () => void saveEditor() }
+            status: savingTag ? 'loading' : disabled || (linking.mode === 'existing' ? !linking.tagId : !linking.name.trim()) ? 'disabled' : 'normal', onClick: () => void saveEditor() }
         ] : undefined}>
         {linking && <div ref={editorRef} className="home__intake-tag-editor">
         <Radio ariaLabel="标签处理方式" value={linking.mode} disabled={blocked}
@@ -136,10 +136,10 @@ export default function IntakeSourceTags(props: Props) {
           onChange={(mode) => setLinking({ ...linking, mode })} />
         {error ? <p role="alert" className="home__error">{error}</p> : null}
         {linking.mode === 'existing' ? <>
-          <SelectField options={toTagOptions(tagTree)} value={linking.tagIds} mode="multiple" disabled={blocked}
-            placeholder="选择要关联的标签（可多选）" searchPlaceholder="搜索名称或别名"
-            onChange={(next) => setLinking({ ...linking, tagIds: Array.isArray(next) ? next : next ? [next] : [] })} />
-          <small>{paths.length ? `已选择：${paths.join('；')}。` : ''}来源词将追加为所选标签的别名，今后同时匹配。已有的其他关联会保留。</small>
+          <SelectField options={toTagOptions(tagTree)} value={linking.tagId} mode="single" disabled={blocked}
+            placeholder="选择要关联的标签" searchPlaceholder="搜索名称或别名"
+            onChange={(next) => setLinking({ ...linking, tagId: Array.isArray(next) ? next[0] ?? '' : next || '' })} />
+          <small>{path ? `已选择：${path}。` : ''}来源词将追加为所选标签的别名。已有的其他关联会保留。</small>
         </> : <>
           <InputField value={linking.name} leftText="名称" placeholder="输入新标签名称" disabled={blocked}
             onChange={(event) => setLinking({ ...linking, name: event.target.value })} />
