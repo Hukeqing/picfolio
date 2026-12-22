@@ -9,11 +9,18 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
 
+const SIMILARITY_BATCH: usize = 8;
+const SIMILARITY_BUDGET_SECONDS: u64 = 5;
+const SIMILARITY_INTERVAL_SECONDS: u64 = 300;
 const STALE_TIMEOUT_SECONDS: i64 = 60;
 const MIN_IDLE_POLL_SECONDS: u64 = 30;
 const MAX_IDLE_POLL_SECONDS: u64 = 3600;
-const BACKGROUND_JOB_KINDS: [&str; 3] =
-    ["generate_missing_snapshots", "crawler", "dispatch_events"];
+const BACKGROUND_JOB_KINDS: [&str; 4] = [
+    "generate_missing_snapshots",
+    "crawler",
+    "dispatch_events",
+    "similarity",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -165,6 +172,7 @@ impl JobService {
             "crawler",
             "dispatch_events",
             "generate_missing_snapshots",
+            "similarity",
             "eagle_import",
             "reimport_unsupported",
             "refresh_thumbnails",
@@ -174,6 +182,8 @@ impl JobService {
                 .and_then(|v| v.batch_size)
                 .unwrap_or(if kind == "dispatch_events" {
                     32
+                } else if kind == "similarity" {
+                    config.jobs.batch_size.min(SIMILARITY_BATCH)
                 } else {
                     config.jobs.batch_size
                 })
@@ -184,6 +194,8 @@ impl JobService {
                     60
                 } else if kind == "dispatch_events" {
                     5
+                } else if kind == "similarity" {
+                    config.jobs.max_batch_seconds.min(SIMILARITY_BUDGET_SECONDS)
                 } else {
                     config.jobs.max_batch_seconds
                 })
@@ -196,11 +208,15 @@ impl JobService {
             if kind == "crawler" {
                 value["crawler"] = serde_json::to_value(&config.crawler)?;
             }
-            if kind == "generate_missing_snapshots" {
+            if matches!(kind, "generate_missing_snapshots" | "similarity") {
                 value["schedule_interval_seconds"] = serde_json::json!(
                     override_config
                         .and_then(|v| v.schedule_interval_seconds)
-                        .unwrap_or(600)
+                        .unwrap_or(if kind == "similarity" {
+                            SIMILARITY_INTERVAL_SECONDS
+                        } else {
+                            600
+                        })
                 );
             }
             defaults.insert(kind.into(), value);
@@ -338,13 +354,13 @@ impl JobService {
             .get()
             .map_err(|e| KError::InternalServerError(format!("Job database error: {}", e)))?;
         let total: u64 = conn.query_row(
-            "SELECT COUNT(*) FROM jobs WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR (kind IN (?4, ?5, 'dispatch_events')) = ?3)",
+            "SELECT COUNT(*) FROM jobs WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR (kind IN (?4, ?5, 'dispatch_events','similarity')) = ?3)",
             params![status, kind, category.map(|value| value == JobCategory::Background), BACKGROUND_JOB_KINDS[0], BACKGROUND_JOB_KINDS[1]],
             |row| row.get(0),
         ).map_err(|e| KError::InternalServerError(format!("Count jobs failed: {}", e)))?;
         let offset = (page - 1) as i64 * page_size as i64;
         let mut stmt = conn.prepare(
-            "SELECT id, kind, status, trigger_type, payload, progress_current, progress_total, progress_message, checkpoint, result, error, retry_count, created_at, started_at, finished_at, scheduled_at, heartbeat_at, paused, execution_config FROM jobs WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR (kind IN (?4, ?5, 'dispatch_events')) = ?3) ORDER BY created_at DESC, id DESC LIMIT ?6 OFFSET ?7"
+            "SELECT id, kind, status, trigger_type, payload, progress_current, progress_total, progress_message, checkpoint, result, error, retry_count, created_at, started_at, finished_at, scheduled_at, heartbeat_at, paused, execution_config FROM jobs WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR (kind IN (?4, ?5, 'dispatch_events','similarity')) = ?3) ORDER BY created_at DESC, id DESC LIMIT ?6 OFFSET ?7"
         ).map_err(|e| KError::InternalServerError(format!("List jobs failed: {}", e)))?;
         let rows = stmt
             .query_map(
@@ -973,7 +989,11 @@ fn self_default(kind: &str) -> Value {
         v["telegram_pacing"] =
             serde_json::to_value(crate::common::env::TelegramPacingConfig::default()).unwrap();
     }
-    if kind == "generate_missing_snapshots" {
+    if kind == "similarity" {
+        v["batch_size"] = SIMILARITY_BATCH.into();
+        v["max_batch_seconds"] = SIMILARITY_BUDGET_SECONDS.into();
+        v["schedule_interval_seconds"] = SIMILARITY_INTERVAL_SECONDS.into();
+    } else if kind == "generate_missing_snapshots" {
         v["schedule_interval_seconds"] = 600.into();
     }
     if kind == "crawler" {
@@ -994,12 +1014,14 @@ fn validate_execution(kind: &str, value: &Value) -> Result<(), KError> {
     };
     if !number("batch_size", 1, 100)
         || !number("max_batch_seconds", 1, 600)
-        || (kind == "generate_missing_snapshots" && !number("schedule_interval_seconds", 1, 604800))
+        || (matches!(kind, "generate_missing_snapshots" | "similarity")
+            && !number("schedule_interval_seconds", 1, 604800))
         || obj.keys().any(|k| {
             !["batch_size", "max_batch_seconds"].contains(&k.as_str())
                 && !(kind == "crawler" && k == "crawler")
                 && !(kind == "dispatch_events" && k == "telegram_pacing")
-                && !(kind == "generate_missing_snapshots" && k == "schedule_interval_seconds")
+                && !(matches!(kind, "generate_missing_snapshots" | "similarity")
+                    && k == "schedule_interval_seconds")
         })
     {
         return Err(KError::BadRequest("Invalid execution configuration".into()));
@@ -1226,6 +1248,32 @@ mod tests {
         assert!(validate_execution("crawler", &config).is_err());
         config["max_batch_seconds"] = 0.into();
         assert!(validate_execution("crawler", &config).is_err());
+    }
+
+    #[test]
+    fn similarity_defaults_limit_load_and_preserve_saved_settings() {
+        let db = crate::test_support::TestDatabase::new();
+        let service = JobService::new(db.pool.clone());
+        let mut config = db.config();
+        let jobs = &mut std::sync::Arc::make_mut(&mut config).jobs;
+        jobs.batch_size = 32;
+        jobs.max_batch_seconds = 30;
+        db.pool.get().unwrap().execute("INSERT INTO jobs(id,kind,status,trigger_type,created_at) VALUES('sim','similarity','queued','periodic',0)",[]).unwrap();
+        service.initialize_execution_configs(&config).unwrap();
+        let defaults =
+            json!({"batch_size":8,"max_batch_seconds":5,"schedule_interval_seconds":300});
+        assert_eq!(self_default("similarity"), defaults);
+        assert_eq!(
+            service.get("sim").unwrap().unwrap().execution_config,
+            defaults
+        );
+        let custom = json!({"batch_size":2,"max_batch_seconds":2,"schedule_interval_seconds":900});
+        service.set_execution_config("sim", custom.clone()).unwrap();
+        service.initialize_execution_configs(&config).unwrap();
+        assert_eq!(
+            service.get("sim").unwrap().unwrap().execution_config,
+            custom
+        );
     }
 
     #[test]

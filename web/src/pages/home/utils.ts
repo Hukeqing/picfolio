@@ -47,6 +47,15 @@ export const isImageItem = (item: ItemSummary): boolean => {
   return false
 }
 
+const similarityTypes = new Set<string | number>([1, 2, 3, 7, 'JPEG', 'PNG', 'WEBP', 'PSD'])
+
+export const canFindSimilar = (item: ItemSummary): boolean =>
+  item.diff_cover_id == null && similarityTypes.has(typeof item.file_type === 'string' ? item.file_type.toUpperCase() : item.file_type)
+
+export const removesSimilarityReference = (reference: number | undefined, action: string, ids: number[], primary: number): boolean =>
+  reference !== undefined && ids.includes(reference) &&
+  (['delete', 'create', 'assign', 'merge'].includes(action) || (['combine', 'keep'].includes(action) && primary !== reference))
+
 export const isDiffCoverItem = (item: ItemSummary): boolean =>
   item.diff_cover_id != null && item.diff_cover_id === item.id
 
@@ -643,6 +652,7 @@ export const formatTaskKindLabel = (kind?: string): string => {
   if (kind === 'import_eagle' || kind === 'eagle_import') return 'Eagle 导入'
   if (kind === 'reimport_unsupported') return '不支持类型重导'
   if (kind === 'generate_snapshot') return '生成预览图'
+  if (kind === 'similarity') return '图片相似度分析'
   if (kind === 'generate_missing_snapshots') return '缩略图刷新'
   if (kind === 'refresh_thumbnails') return '重刷缩略图'
   if (kind === 'scan_file_index') return '文件索引扫描'
@@ -668,7 +678,7 @@ export const formatTaskStatusLabel = (status?: string): string => {
 // Compatibility for Job responses from servers predating the category field.
 export const isBackgroundTask = (task: TaskInfo): boolean => task.category
   ? task.category === 'background'
-  : ['generate_missing_snapshots', 'crawler', 'dispatch_events'].includes(task.kind ?? '')
+  : ['similarity', 'generate_missing_snapshots', 'crawler', 'dispatch_events'].includes(task.kind ?? '')
 
 export const getBackgroundTaskState = (task: TaskInfo, now = Date.now() / 1000) => {
   const status = (task.status ?? '').toLowerCase()

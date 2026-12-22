@@ -383,3 +383,46 @@ POST {{baseUrl}}/api/item/daily-added
 Content-Type: application/json
 
 {"boundaries": [1735689600, 1735776000, 1735862400]}
+
+### 未分组图片的相似集合（首图和组员均排除），翻页时增加上次返回的 revision
+# waiting_snapshots 和 failed_snapshots 分别为等待及生成失败数量
+GET {{baseUrl}}/api/item/similar?minimum=70&page=1&recent=false
+
+### 查找一张图片的直接匹配
+GET {{baseUrl}}/api/item/similar?reference=41&minimum=85
+
+### 查看已忽略图片对
+GET {{baseUrl}}/api/item/similar?ignored=true
+
+### 忽略一对（MANAGER+）。revision 使用当前查询结果，恢复时 action 改为 restore
+PUT {{baseUrl}}/api/item/similar
+Content-Type: application/json
+
+{"action":"ignore_pair","ids":[41,42],"minimum":70,"revision":12}
+
+### 忽略整个集合（组取首图）
+PUT {{baseUrl}}/api/item/similar
+Content-Type: application/json
+
+{"action":"ignore","ids":[41,42,43],"minimum":70,"revision":12}
+
+### 将 42、43 移入首图 41 所在差分组
+PUT {{baseUrl}}/api/item/similar
+Content-Type: application/json
+
+{"action":"assign","ids":[41,42,43],"keep":41,"minimum":70,"revision":12}
+
+### 仅普通图完整集合，保留 41，其余移入回收站
+PUT {{baseUrl}}/api/item/similar
+Content-Type: application/json
+
+{"action":"keep","ids":[41,42,43],"keep":41,"minimum":70,"revision":12}
+
+### 相似页合并，使用查询结果的 revision
+PUT {{baseUrl}}/api/item/merge?similarity_revision=12
+Content-Type: application/json
+
+{"target_item_id":41,"item_ids":[41,42]}
+
+### 相似页移入回收站，使用查询结果的 revision
+DELETE {{baseUrl}}/api/item/42?similarity_revision=12

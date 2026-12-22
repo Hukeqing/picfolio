@@ -266,16 +266,26 @@ pub async fn update_item_source_url(
     Success::empty()
 }
 
+#[derive(Deserialize, Default)]
+pub struct SimilarityGuard {
+    similarity_revision: Option<i64>,
+}
+
 pub async fn delete_item(
     item_service: web::Data<ItemService>,
     item_id: web::Path<i64>,
+    guard: web::Query<SimilarityGuard>,
     current: AuthedUser,
 ) -> Result<impl Responder, KError> {
     if current.0.role < UserRole::MANAGER {
         return Err(KError::Forbidden);
     }
 
-    item_service.soft_delete_item(item_id.into_inner(), Some(current.0.id))?;
+    item_service.soft_delete_checked(
+        item_id.into_inner(),
+        Some(current.0.id),
+        guard.similarity_revision,
+    )?;
     Success::empty()
 }
 
@@ -453,12 +463,18 @@ pub struct MergeImagesRequest {
 pub async fn merge_images(
     item_service: web::Data<ItemService>,
     form: web::Json<MergeImagesRequest>,
+    guard: web::Query<SimilarityGuard>,
     current: AuthedUser,
 ) -> Result<impl Responder, KError> {
     if current.0.role < UserRole::MANAGER {
         return Err(KError::Forbidden);
     }
-    item_service.merge_images(form.target_item_id, &form.item_ids, current.0.id)?;
+    item_service.merge_images(
+        form.target_item_id,
+        &form.item_ids,
+        current.0.id,
+        guard.similarity_revision,
+    )?;
     Success::empty()
 }
 
@@ -829,14 +845,25 @@ mod tests {
             })
         };
         assert!(matches!(
-            merge_images(service.clone(), input(), authed(UserRole::USER)).await,
+            merge_images(
+                service.clone(),
+                input(),
+                web::Query(SimilarityGuard::default()),
+                authed(UserRole::USER)
+            )
+            .await,
             Err(KError::Forbidden)
         ));
         assert!(service.get_item_by_id(second).is_ok());
         assert!(
-            merge_images(service.clone(), input(), authed(UserRole::MANAGER))
-                .await
-                .is_ok()
+            merge_images(
+                service.clone(),
+                input(),
+                web::Query(SimilarityGuard::default()),
+                authed(UserRole::MANAGER)
+            )
+            .await
+            .is_ok()
         );
         assert!(service.get_item_by_id(first).is_ok());
         assert!(service.get_item_by_id(second).is_err());
@@ -1210,6 +1237,7 @@ mod tests {
         let denied_delete = delete_item(
             service.clone(),
             web::Path::from(item_id),
+            web::Query(SimilarityGuard::default()),
             authed(UserRole::USER),
         )
         .await;
@@ -1217,6 +1245,7 @@ mod tests {
         delete_item(
             service.clone(),
             web::Path::from(item_id),
+            web::Query(SimilarityGuard::default()),
             authed(UserRole::MANAGER),
         )
         .await

@@ -17,6 +17,7 @@ import type { EditTagMode } from './sections/EditTagDialog'
 import IntakesSection from './sections/IntakesSection'
 import ChannelsSection from '../channels'
 import type { View as ChannelView } from '../channels/types'
+import SimilarSection from './sections/SimilarSection'
 import TrashSection from './sections/TrashSection'
 import UserSection from './sections/UserSection'
 import type { HomePageProps, ImportCheckResult, ImportEagleParams, ImportEagleResult, JobListResponse, ReimportUnsupportedParams, ReimportUnsupportedResult, TagTreeNode, TaskInfo } from './types'
@@ -50,7 +51,7 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
     if (item.key === 'channels' && currentUser?.allowed_actions?.includes('manage_channels')) return { ...item, icon: <NavigationIcon name="channels" />, children: [
       { key: 'channels?view=connections', label: '渠道配置', icon: <NavigationIcon name="connections" /> }, { key: 'channels?view=events', label: '执行记录', icon: <NavigationIcon name="events" /> }
     ] }
-    if (item.key === 'pictures' || item.key === 'tags' || item.key === 'trash' || item.key === 'settings' || item.key === 'channels') {
+    if (item.key === 'pictures' || item.key === 'tags' || item.key === 'similar' || item.key === 'trash' || item.key === 'settings' || item.key === 'channels') {
       return { ...item, icon: <NavigationIcon name={item.key} /> }
     }
     return item
@@ -116,6 +117,7 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
     if (activeKey === 'intakes') {
       return { title: '收集', subtitle: '关注动态、待确认内容与导入历史' }
     }
+    if (activeKey === 'similar') return { title: '相似图片', subtitle: '' }
     if (activeKey === 'trash') {
       return { title: '回收站', subtitle: '恢复或永久清理已删除图片' }
     }
@@ -1232,6 +1234,10 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
       ) : activeKey === 'channels' ? (
         <section className="home__content home__content--page">
           {currentUser?.allowed_actions?.includes('manage_channels') && <ChannelsSection onNavigate={onNavigate} tagTree={tagTree} view={channelView} onChangeView={view => navigateView('channels', view)} />}
+        </section>
+      ) : activeKey === 'similar' ? (
+        <section className="home__content home__content--page">
+          <SimilarSection key={pathname} reference={Number(pathname.split('/')[2]) || undefined} manage={!!currentUser?.allowed_actions?.includes('manage_similarity')} onNavigate={onNavigate} />
         </section>
       ) : activeKey === 'trash' ? (
         <section className="home__content home__content--page">

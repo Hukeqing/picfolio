@@ -201,3 +201,9 @@ mod tests {
         );
     }
 }
+
+impl From<rusqlite::Error> for KError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::InternalServerError(format!("SQLite: {error}"))
+    }
+}

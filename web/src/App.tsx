@@ -49,6 +49,7 @@ const routeConfig: RouteConfig[] = [
   {pattern: /^\/settings$/, page: HomePage},
   {pattern: /^\/intakes$/, page: HomePage},
   {pattern: /^\/channels$/, page: HomePage},
+  {pattern: /^\/similar(?:\/\d+)?$/, page: HomePage},
   {pattern: /^\/trash$/, page: HomePage},
   {pattern: /^\/me$/, page: HomePage},
   {pattern: /^\/components(?:\/[^/]+)?$/, page: ComponentsShowcasePage},

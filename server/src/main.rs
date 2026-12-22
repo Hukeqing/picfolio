@@ -175,6 +175,12 @@ async fn main() -> std::io::Result<()> {
     job_worker.register(Arc::new(CrawlerJobHandler {
         crawler: crawler_service.clone(),
     }));
+    let similarity = service::similarity::Similarity::new(db_pool.clone());
+    job_worker.register(Arc::new(worker::handlers::similarity::Analysis {
+        db: db_pool.clone(),
+        items: item_service.clone(),
+        jobs: job_service.clone(),
+    }));
     job_worker.configure_batch_execution_with_kinds(
         config.jobs.batch_size,
         config.jobs.max_batch_seconds,
@@ -201,6 +207,7 @@ async fn main() -> std::io::Result<()> {
     intake_service
         .reset_interrupted(&config.cache_dir())
         .expect("Reset interrupted intake work failed");
+    db_pool.get().expect("database").execute("INSERT OR IGNORE INTO jobs(id,kind,status,trigger_type,payload,max_retries,scheduled_at,created_at) VALUES('periodic-similarity-0','similarity','queued','periodic','{}',3,?1,?1)", [chrono::Utc::now().timestamp()]).expect("similarity job");
     crawler_service.ensure_job().expect("Ensure crawler failed");
     job_service
         .initialize_execution_configs(&config)
@@ -217,6 +224,7 @@ async fn main() -> std::io::Result<()> {
             .app_data(Data::new(user_service.clone()))
             .app_data(Data::new(credential_service.clone()))
             .app_data(Data::new(item_service.clone()))
+            .app_data(Data::new(similarity.clone()))
             .app_data(Data::new(intake_service.clone()))
             .app_data(Data::new(item_tag_service.clone()))
             .app_data(Data::new(tag_service.clone()))
@@ -282,6 +290,8 @@ async fn main() -> std::io::Result<()> {
                     )
                     .service(
                         web::scope("/item")
+                            .route("/similar", web::get().to(handlers::similarity::list))
+                            .route("/similar", web::put().to(handlers::similarity::decide))
                             .route("/merge", web::put().to(merge_images))
                             .route("", web::post().to(create_item))
                             .route("/list", web::get().to(get_items_paginated))

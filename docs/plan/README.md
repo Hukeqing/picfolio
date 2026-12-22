@@ -8,6 +8,7 @@
 
 | 记录 | 状态与替代入口 |
 | --- | --- |
+| [相似图片发现与集合整理](./2026-12-22-similar-images.md) | 首版已实施（0033、0034）。视觉重复与作品差分的集合整理、单图检索及增量分析。 |
 | [Following Feed And Unified Crawler](./2026-10-31-following-feed-crawler.md) | 已实施（0022）：移除订阅两表，使用已连接账号的关注动态；发现与下载合为唯一全局爬虫 Job，保留候选审核与同步入库。已完成身份、前两页、重复页和受限详情的只读验证；完整历史/任意分页重排仍有边界。 |
 | [Web Following Feed Collection](./2026-10-31-web-following-feed-crawler.md) | 已实施：收集入口、移除来源订阅、连接同步设置和唯一爬虫卡片。 |
 | [Internal Event System](./2026-10-25-internal-event-system.md) | 设计草稿，未实施：内部异步事件、Hook 广播、失败隔离和有界队列；是否允许事件丢失及交付模式待确认。 |

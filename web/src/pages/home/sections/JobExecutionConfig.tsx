@@ -30,7 +30,7 @@ const telegramFields: Field[] = [
 ]
 
 export default function JobExecutionConfig({ task, onSaved }: { task: TaskInfo; onSaved: (task: TaskInfo) => void }) {
-  const fields = [...common.filter((field) => task.kind !== 'crawler' || field.key !== 'batch_size'), ...(task.kind === 'crawler' ? crawlerFields : []), ...(task.kind === 'dispatch_events' ? telegramFields : []), ...(task.kind === 'generate_missing_snapshots' ? [{ key: 'schedule_interval_seconds', label: '扫描间隔（秒）', min: 1, max: 604800 }] : [])]
+  const fields = [...common.filter((field) => task.kind !== 'crawler' || field.key !== 'batch_size'), ...(task.kind === 'crawler' ? crawlerFields : []), ...(task.kind === 'dispatch_events' ? telegramFields : []), ...((task.kind === 'generate_missing_snapshots' || task.kind === 'similarity') ? [{ key: 'schedule_interval_seconds', label: '扫描间隔（秒）', min: 1, max: 604800 }] : [])]
   const [values, setValues] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -57,7 +57,7 @@ export default function JobExecutionConfig({ task, onSaved }: { task: TaskInfo; 
     const payload: Record<string, unknown> = { batch_size: Number(values.batch_size ?? 10), max_batch_seconds: Number(values.max_batch_seconds) }
     if (task.kind === 'dispatch_events') payload.telegram_pacing = Object.fromEntries(telegramFields.map(({ key }) => [key, Number(values[key])]))
     if (task.kind === 'crawler') payload.crawler = Object.fromEntries(crawlerFields.map(({ key }) => [key, Number(values[key])]))
-    if (task.kind === 'generate_missing_snapshots') payload.schedule_interval_seconds = Number(values.schedule_interval_seconds)
+    if ((task.kind === 'generate_missing_snapshots' || task.kind === 'similarity')) payload.schedule_interval_seconds = Number(values.schedule_interval_seconds)
     setSaving(true)
     const result = await request<TaskInfo>(`/api/jobs/${encodeURIComponent(task.id!)}/config`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     setSaving(false)

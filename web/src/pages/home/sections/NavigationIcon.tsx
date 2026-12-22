@@ -1,4 +1,4 @@
-type IconName = 'user' | 'pictures' | 'tags' | 'intakes' | 'pending' | 'history' | 'channels' | 'connections' | 'rooms' | 'subscriptions' | 'events' | 'trash' | 'settings'
+type IconName = 'user' | 'pictures' | 'tags' | 'intakes' | 'pending' | 'history' | 'channels' | 'connections' | 'rooms' | 'subscriptions' | 'events' | 'similar' | 'trash' | 'settings'
 
 const paths: Record<IconName, JSX.Element> = {
   user: <><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></>,
@@ -12,6 +12,7 @@ const paths: Record<IconName, JSX.Element> = {
   rooms: <><path d="M4 5h16v11H9l-5 3V5Z"/><path d="M8 9h8m-8 3h5"/></>,
   subscriptions: <><path d="M4 6h16v13H4zM8 3h8"/><path d="m10 10 5 2.5-5 2.5z"/></>,
   events: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></>,
+  similar: <><rect x="3" y="3" width="13" height="13" rx="3"/><rect x="8" y="8" width="13" height="13" rx="3"/></>,
   trash: <><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></>,
   settings: <><circle cx="12" cy="12" r="3"/><path d="M19 12c0-.5 0-1-.2-1.5l1.5-1.1-1.5-2.6-1.8.6a7 7 0 0 0-2.5-1.5L14.2 4h-3l-.4 1.9a7 7 0 0 0-2.5 1.5l-1.8-.6L5 9.4l1.5 1.1a7 7 0 0 0 0 3L5 14.6l1.5 2.6 1.8-.6a7 7 0 0 0 2.5 1.5l.4 1.9h3l.4-1.9a7 7 0 0 0 2.5-1.5l1.8.6 1.5-2.6-1.5-1.1c.1-.5.2-1 .2-1.5Z"/></>
 }

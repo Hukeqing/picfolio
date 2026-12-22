@@ -704,6 +704,12 @@ mod tests {
                     |r| r.get(0),
                 )
                 .unwrap();
+            conn.execute_batch(
+                "DROP VIEW similarity_snapshot_failures; DROP TRIGGER similarity_ungroup; DROP VIEW similarity_items; DROP TRIGGER similarity_membership; DROP TRIGGER similarity_purge;
+            DROP TABLE item_similarity_pairs; DROP TABLE item_fingerprints;
+            DELETE FROM config WHERE key='similarity_revision';",
+            )
+            .unwrap();
             conn.execute_batch("DROP INDEX idx_items_diff_position; ALTER TABLE items DROP COLUMN diff_position; DROP TRIGGER items_set_added_at; DROP INDEX idx_items_added_at; ALTER TABLE items DROP COLUMN added_at; DROP TABLE channel_chat_pacing; DROP INDEX idx_channel_events_visible; ALTER TABLE internal_events DROP COLUMN history_hidden_at; ALTER TABLE jobs DROP COLUMN execution_config; ALTER TABLE tags DROP COLUMN cover_item_id; DROP TABLE external_credentials; CREATE TABLE pixiv_credentials(owner_user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,encrypted_session TEXT NOT NULL,updated_at INTEGER NOT NULL); DELETE FROM schema_migrations WHERE version>=20; DELETE FROM jobs WHERE id='periodic-crawler-0';").unwrap();
             conn.execute_batch(include_str!("../../migrations/0019_subscriptions.sql"))
                 .unwrap();

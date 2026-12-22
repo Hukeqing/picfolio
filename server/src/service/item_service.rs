@@ -441,7 +441,7 @@ impl ItemService {
         self.snapshot_path(Path::new(file_path)).exists()
     }
 
-    fn snapshot_path(&self, relative_path: &Path) -> PathBuf {
+    pub(crate) fn snapshot_path(&self, relative_path: &Path) -> PathBuf {
         self.config
             .cache_dir()
             .join("snapshot")
@@ -466,7 +466,7 @@ impl ItemService {
             .join(relative_path.with_extension("png"))
     }
 
-    fn source_path(&self, relative_path: &Path) -> PathBuf {
+    pub(crate) fn source_path(&self, relative_path: &Path) -> PathBuf {
         self.config.data_dir().join(relative_path)
     }
 
@@ -1298,9 +1298,15 @@ impl ItemService {
                 force,
             )?;
         }
-        if self.snapshot_exists(&item.file_path)
-            && self.events.has_subscribers(EventKind::ThumbnailGenerated)
-        {
+        if !self.snapshot_exists(&item.file_path) {
+            return Ok(());
+        }
+        // Wake deferred analysis without scheduling an extra job or changing its interval.
+        self.db.get().map_err(|e|e.to_string())?.execute(
+            "UPDATE item_fingerprints SET retry_at=0,attempts=0 WHERE item_id=? AND fingerprint IS NULL AND retry_at>0",
+            [item_id],
+        )?;
+        if self.events.has_subscribers(EventKind::ThumbnailGenerated) {
             let mut conn = self
                 .db
                 .get()
@@ -2001,7 +2007,18 @@ impl ItemService {
             .unchecked_transaction()
             .map_err(|e| KError::InternalServerError(format!("Begin transaction error: {}", e)))?;
 
-        let item = Self::get_item_by_id_tx(&tx, item_id)?;
+        Self::assign_diff_cover_tx(&tx, item_id, diff_cover_id)?;
+        tx.commit()
+            .map_err(|e| KError::InternalServerError(format!("Commit transaction error: {}", e)))?;
+        Ok(())
+    }
+
+    pub(crate) fn assign_diff_cover_tx(
+        tx: &rusqlite::Transaction<'_>,
+        item_id: i64,
+        diff_cover_id: i64,
+    ) -> Result<(), KError> {
+        let item = Self::get_item_by_id_tx(tx, item_id)?;
         Self::ensure_image_item(&item)?;
         if item.diff_cover_id.is_some() {
             return Err(KError::BadRequest(
@@ -2009,14 +2026,11 @@ impl ItemService {
             ));
         }
 
-        let cover_item = Self::get_item_by_id_tx(&tx, diff_cover_id)?;
+        let cover_item = Self::get_item_by_id_tx(tx, diff_cover_id)?;
         Self::ensure_image_item(&cover_item)?;
         Self::validate_cover_item(&cover_item)?;
 
-        Self::append_group_member(&tx, diff_cover_id, item_id)?;
-        tx.commit()
-            .map_err(|e| KError::InternalServerError(format!("Commit transaction error: {}", e)))?;
-        Ok(())
+        Self::append_group_member(tx, diff_cover_id, item_id)
     }
 
     pub fn remove_diff_cover(&self, item_id: i64) -> Result<(), KError> {
@@ -2120,22 +2134,29 @@ impl ItemService {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn soft_delete_item(&self, item_id: i64, deleted_by: Option<i32>) -> Result<(), KError> {
-        let db = self
-            .db
-            .get()
-            .map_err(|e| KError::InternalServerError(format!("DB pool error: {}", e)))?;
-        let tx = db
-            .unchecked_transaction()
-            .map_err(|e| KError::InternalServerError(format!("Begin transaction error: {}", e)))?;
+        self.soft_delete_checked(item_id, deleted_by, None)
+    }
 
+    pub fn soft_delete_checked(
+        &self,
+        item_id: i64,
+        deleted_by: Option<i32>,
+        similarity_revision: Option<i64>,
+    ) -> Result<(), KError> {
+        let mut db = self.db.get().map_err(|e| e.to_string())?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if let Some(expected) = similarity_revision {
+            super::similarity::check_targets(&tx, expected, &[item_id])?;
+        }
         Self::soft_delete_item_tx(&tx, item_id, deleted_by)?;
         tx.commit()
             .map_err(|e| KError::InternalServerError(e.to_string()))?;
         Ok(())
     }
 
-    fn soft_delete_item_tx(
+    pub(crate) fn soft_delete_item_tx(
         tx: &rusqlite::Transaction<'_>,
         item_id: i64,
         deleted_by: Option<i32>,
@@ -2172,6 +2193,7 @@ impl ItemService {
         target_item_id: i64,
         item_ids: &[i64],
         actor: i32,
+        similarity_revision: Option<i64>,
     ) -> Result<(), KError> {
         let ids: std::collections::BTreeSet<_> = item_ids.iter().copied().collect();
         if ids.len() < 2 || !ids.contains(&target_item_id) {
@@ -2186,6 +2208,9 @@ impl ItemService {
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| KError::InternalServerError(e.to_string()))?;
+        if let Some(expected) = similarity_revision {
+            super::similarity::check_targets(&tx, expected, item_ids)?;
+        }
         let target = Self::get_item_by_id_tx(&tx, target_item_id)?;
         let mut selected = vec![target];
         for id in ids.iter().filter(|id| **id != target_item_id) {
@@ -2607,7 +2632,7 @@ mod tests {
         .unwrap();
         conn.execute("UPDATE items SET source_url = ?1 WHERE id = ?2", params![r#"[{"url":" https://example.com/shared "},{"url":"https://example.com/source"},{"url":""}]"#, source]).unwrap();
         service
-            .merge_images(target, &[source, target, source, other], 1)
+            .merge_images(target, &[source, target, source, other], 1, None)
             .unwrap();
         let kept = service.get_item_by_id(target).unwrap();
         assert_eq!(kept.name, "keep-name");
@@ -2654,7 +2679,11 @@ mod tests {
             .unwrap();
         let conn = database.pool.get().unwrap();
         conn.execute_batch("CREATE TRIGGER fail_merge BEFORE UPDATE OF source_url ON items BEGIN SELECT RAISE(ABORT, 'test rollback'); END;").unwrap();
-        assert!(service.merge_images(target, &[target, source], 1).is_err());
+        assert!(
+            service
+                .merge_images(target, &[target, source], 1, None)
+                .is_err()
+        );
         assert!(service.get_item_by_id(source).is_ok());
         assert!(database.item_tag_ids(target).is_empty());
         assert_eq!(database.diff_cover_id(target), Some(source));
@@ -2672,7 +2701,7 @@ mod tests {
         let tag = database.insert_tag("incoming-tag");
         database.bind_tag(ids[3], tag);
         service
-            .merge_images(ids[1], &[ids[0], ids[1], ids[3]], 1)
+            .merge_images(ids[1], &[ids[0], ids[1], ids[3]], 1, None)
             .unwrap();
         assert!(service.get_item_by_id(ids[0]).is_err());
         assert!(service.get_item_by_id(ids[3]).is_err());
@@ -2699,7 +2728,7 @@ mod tests {
             (target, vec![target, source, i64::MAX]),
             (target, vec![target, source, video]),
         ] {
-            assert!(service.merge_images(keep, &ids, 1).is_err());
+            assert!(service.merge_images(keep, &ids, 1, None).is_err());
             assert!(service.get_item_by_id(source).is_ok());
             assert!(
                 service
@@ -2710,7 +2739,11 @@ mod tests {
             );
         }
         service.soft_delete_item(source, Some(1)).unwrap();
-        assert!(service.merge_images(target, &[target, source], 1).is_err());
+        assert!(
+            service
+                .merge_images(target, &[target, source], 1, None)
+                .is_err()
+        );
         assert!(service.get_item_by_id(target).is_ok());
     }
 
