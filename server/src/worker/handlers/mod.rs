@@ -13,3 +13,5 @@ pub use file_index_scan::FileIndexScanJobHandler;
 pub use reimport::{ReimportJobHandler, ReimportUnsupportedPayload};
 pub use snapshot::SnapshotJobHandler;
 pub use thumbnail_refresh::ThumbnailRefreshJobHandler;
+
+pub mod similarity;

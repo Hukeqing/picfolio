@@ -16,6 +16,7 @@ type BackgroundTaskListProps = {
 
 const descriptions: Record<string, string> = {
   dispatch_events: '处理到期事件，按当前状态执行，并重试临时失败。',
+  similarity: '分批分析新图片，发现视觉重复和作品差分。',
   generate_missing_snapshots: '定期检查并补齐缺失的缩略图。',
   crawler: '串行发现已连接账号的关注动态，并分批下载到待确认区。'
 }

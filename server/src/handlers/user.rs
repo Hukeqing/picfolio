@@ -144,6 +144,7 @@ fn build_allowed_actions(role: UserRole) -> Vec<AllowedAction> {
     let mut allowed_actions = Vec::new();
     if matches!(role, UserRole::ADMIN | UserRole::MANAGER) {
         allowed_actions.push(AllowedAction::UploadImage);
+        allowed_actions.push(AllowedAction::ManageSimilarity);
     }
     if matches!(role, UserRole::ADMIN) {
         allowed_actions.push(AllowedAction::RegisterUser);
@@ -225,6 +226,7 @@ mod tests {
             manager,
             vec![
                 AllowedAction::UploadImage,
+                AllowedAction::ManageSimilarity,
                 AllowedAction::AddTag,
                 AllowedAction::BatchAddTag,
             ]

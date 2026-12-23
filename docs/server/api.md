@@ -288,7 +288,7 @@ API 前缀、字段命名、ID、会话、时间和前后端共享响应约定�
 
 Job 列表和详情返回 `params`、`progress`、`result`、`error`、`retry_count`、`scheduled_at` 和 `heartbeat_at` 及时间字段，并包含布尔 `paused`（默认 false）。`scheduled_at` 表示 queued/retrying Job 的下一次可执行时间；`heartbeat_at` 表示最近一次 Worker 活动时间，queued Job 重新排队后通常为空。`params` 来自提交参数但会移除内部 `creator` 字段；Job 接口仅允许 `ADMIN` 访问，payload 中仍不得存放凭据。处理失败且尚有重试次数时进入 `retrying`，到达 `scheduled_at` 后重新领取；运行中取消在当前批次内协作生效并最终进入 `cancelled`。`POST /api/jobs/{id}/retry` 只接受 `failed` Job，将其重新排队、清除终态字段并保留 checkpoint；其他状态不能手动重试。
 
-Job 列表和详情额外返回派生的 `category`：`background` 为后台周期任务（`generate_missing_snapshots`、`crawler`、`dispatch_events`），`one_off` 为一次性任务。分类以服务端任务类型为准，不根据进度或当前状态推断，也不因手动“立即执行”而改变。两类仍共用 `jobs` 表，`category` 不是数据库新列。
+Job 列表和详情额外返回派生的 `category`：`background` 为后台周期任务（`generate_missing_snapshots`、`similarity`、`crawler`、`dispatch_events`），`one_off` 为一次性任务。分类以服务端任务类型为准，不根据进度或当前状态推断，也不因手动“立即执行”而改变。两类仍共用 `jobs` 表，`category` 不是数据库新列。
 
 
 `GET /api/jobs?category=background` 与 `category=one_off` 分别筛选并分页，`total` 也是筛选后的数量；不传参数保留混合列表行为，非法分类返回 400。后台周期任务在服务端固定为不可取消或删除；前端不展示这些操作，也不展示总体进度条。未暂停的 queued/retrying 时允许“立即执行”，failed 时允许从 checkpoint 重试；“立即执行”只提前该 Job 的下一批，不强制所有画师重新到期或改变后续周期。
@@ -424,3 +424,23 @@ Job 返回 `execution_config`；PUT 接受完整配置对象，包含 `batch_siz
 版本过期、重复活动Bot/地址、无效恢复动作返回409；非法参数400。平台错误只返回受控错误码，不返回带Token的URL。事件状态waiting可能需要人工恢复；display_status额外标识partial/unknown。示例见 activity-api/channel.http，执行与恢复边界见 [Telegram Channels](./channels.md)。
 
 渠道事件的 `send_pacing` 表示本地发送间隔排队；`rate_limited` 表示 Telegram 返回429。记录中的 `next_attempt_at` 是下次检查时间而非保证送达时间，真实429的 consumer result 包含脱敏的 `retry_after_seconds`。
+
+## 相似图片
+
+登录和会话检查对 VISITOR 以上返回 similar 菜单，MANAGER 以上另有 manage_similarity。权限见[角色权限表](./permissions.md)。
+
+### GET /api/item/similar
+
+所有查询和进度统计排除差分组首图及成员，指定已入组的 reference 返回 404。每页 20 个集合，page 从 1 开始。minimum 取 70（默认）、85、95，按最低匹配分筛选。recent=true 按最新边排序，默认按最高边分数。翻页携带首次返回的 revision，过期返回 409。reference 指定未分组的活动图片 ID 时只列直接相似对，按分数排序。ignored=true 在全库按忽略时间列出实际图片对，不受分数限制，指定 reference 时仅列当前版本达到阈值的已忽略直接命中。
+
+响应包含 revision、total、waiting_snapshots（等待缩略图数）、failed_snapshots（缩略图周期任务已放弃且分析仍在等待的数量）、stats（依次为支持类型活动数、已分析数、解码失败待重试数）和 groups。每组有 score（全库已忽略页为 0）和 items。每个对象返回 id（实际命中）、cover（首图或 null）、count（组大小，普通图为 0）、width、height、format（文件类型编码）和 bytes。分数仅用于排序，间接相连不代表任意两张都匹配。
+
+### PUT /api/item/similar
+
+JSON 必填 action、ids、revision、minimum。成功返回 true，目标或版本过期返回 409。每次写入在同一事务内完成。
+
+- ignore 提交当前集合全部普通图片 ID，忽略满足当前等级的实际跨对象边。ignore_pair 和 restore 提交两个实际 Item ID，分别忽略、恢复一条边。
+- keep 仅接受完整普通图集合，keep 字段指定保留 ID。其余项移入回收站，不合并标签和来源。
+- assign 提交一个已有首图和若干普通图，keep 字段指定该首图，整批移入。创建、合并差分组以及合并图片继续使用原接口。
+
+从相似页调用 `PUT /api/item/merge` 和 `DELETE /api/item/{id}` 时，查询参数 `similarity_revision` 传列表返回的 revision。写事务内核对版本和所有目标的分析资格，过期、已删除或已分组返回 409，整批不写入。普通图库不传该参数，沿用原行为。

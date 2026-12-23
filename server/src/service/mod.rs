@@ -11,3 +11,5 @@ pub mod user_service;
 pub mod connector_registry;
 pub mod crawler_service;
 pub mod intake_processor;
+
+pub mod similarity;

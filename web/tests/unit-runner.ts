@@ -42,6 +42,8 @@ import {
   getTaskKey,
   isDiffCoverItem,
   isImageItem,
+  canFindSimilar,
+  removesSimilarityReference,
   mergeSourceUrls,
   normalizeDateParam,
   normalizeSourceUrls,
@@ -258,6 +260,21 @@ test('import result links navigate internally and preserve native browser link a
   }
   deepEqual(navigated, ['/pictures/42'])
   equal(prevented, 1)
+})
+
+test('similarity menu matches supported ungrouped file types', () => {
+  for (const file_type of [1, 2, 3, 7, 'jpeg', 'PNG', 'webp', 'PSD']) equal(canFindSimilar(item({ file_type })), true)
+  for (const file_type of [4, 5, 6, 'gif', 'AVIF', 'HEIC', 'MP4']) equal(canFindSimilar(item({ file_type })), false)
+  equal(canFindSimilar(item({ file_type: 1, diff_cover_id: 1 })), false)
+})
+
+test('leave a reference page only when the operation removes its reference', () => {
+  equal(removesSimilarityReference(1, 'delete', [1], 1), true)
+  equal(removesSimilarityReference(1, 'delete', [2], 2), false)
+  equal(removesSimilarityReference(1, 'combine', [1, 2], 2), true)
+  equal(removesSimilarityReference(1, 'combine', [1, 2], 1), false)
+  equal(removesSimilarityReference(1, 'create', [1, 2], 1), true)
+  equal(removesSimilarityReference(1, 'ignore_pair', [1, 2], 1), false)
 })
 
 test('media type and diff-cover detection', () => {
@@ -602,6 +619,8 @@ test('task and size labels cover known, unknown and empty values', () => {
   equal(formatTaskKindLabel('generate_snapshot'), '生成预览图')
   equal(formatTaskKindLabel('refresh_thumbnails'), '重刷缩略图')
   equal(formatTaskKindLabel('dispatch_events'), '事件调度')
+  equal(formatTaskKindLabel('similarity'), '图片相似度分析')
+  assert(isBackgroundTask({ kind: 'similarity' }), 'similarity is periodic')
   equal(formatTaskKindLabel('custom'), 'custom')
   equal(formatTaskStatusLabel('cancel_requested'), '取消中')
   equal(formatTaskStatusLabel('custom'), 'custom')

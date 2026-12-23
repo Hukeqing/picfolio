@@ -32,6 +32,7 @@ pub enum UserRole {
 #[serde(rename_all = "snake_case")]
 pub enum MenuCode {
     Pictures,
+    Similar,
     Tags,
     Intakes,
     Channels,
@@ -60,6 +61,7 @@ impl MenuItem {
 impl UserRole {
     pub fn menu_entries(self) -> Vec<MenuItem> {
         let pictures = MenuItem::leaf(MenuCode::Pictures, "图片库");
+        let similar = MenuItem::leaf(MenuCode::Similar, "相似图片");
         let tags = MenuItem::leaf(MenuCode::Tags, "标签");
         let intakes = MenuItem::leaf(MenuCode::Intakes, "收集");
         let trash = MenuItem::leaf(MenuCode::Trash, "回收站");
@@ -67,15 +69,16 @@ impl UserRole {
         match self {
             UserRole::ADMIN => vec![
                 pictures,
+                similar,
                 tags,
                 intakes,
                 MenuItem::leaf(MenuCode::Channels, "渠道"),
                 trash,
                 settings,
             ],
-            UserRole::MANAGER => vec![pictures, tags, trash],
-            UserRole::USER => vec![pictures, tags],
-            UserRole::VISITOR => vec![pictures],
+            UserRole::MANAGER => vec![pictures, similar, tags, trash],
+            UserRole::USER => vec![pictures, similar, tags],
+            UserRole::VISITOR => vec![pictures, similar],
             UserRole::UNKNOWN => Vec::new(),
         }
     }
@@ -218,10 +221,10 @@ mod tests {
     #[test]
     fn role_menus_only_expose_authorized_sections() {
         assert!(UserRole::UNKNOWN.menu_entries().is_empty());
-        assert_eq!(UserRole::VISITOR.menu_entries().len(), 1);
-        assert_eq!(UserRole::USER.menu_entries().len(), 2);
-        assert_eq!(UserRole::MANAGER.menu_entries().len(), 3);
-        assert_eq!(UserRole::ADMIN.menu_entries().len(), 6);
+        assert_eq!(UserRole::VISITOR.menu_entries().len(), 2);
+        assert_eq!(UserRole::USER.menu_entries().len(), 3);
+        assert_eq!(UserRole::MANAGER.menu_entries().len(), 4);
+        assert_eq!(UserRole::ADMIN.menu_entries().len(), 7);
     }
 
     #[test]

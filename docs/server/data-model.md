@@ -211,3 +211,21 @@ status限于 pending/processing/retrying/waiting/succeeded/skipped/failed，max_
 internal_events 增加 parent_event_id、dedupe_key（唯一）、expires_at、version、retain；状态增加 waiting。consumers_json 增加 progress/result 与独立 fault_retry_count。新增 send payload channel/room JSON 表达式索引。迁移重建表时完整拷贝旧记录且不改已发布0020。retained发送记录长期保留去重键，90天裁剪正文；没有发送、步骤、执行日志或管理员表。详见 [Internal Events](./events.md)、[Telegram Channels](./channels.md)。
 
 `channel_chat_pacing` 以 `(channel_id, chat_id)` 为主键，保存下次发送时间、自适应消息间隔、连续成功次数和更新时间；多个话题和命令回复共用该状态。
+
+## 0033 相似图片
+
+item_fingerprints 以 item_id 为主键，存算法版本、初版 304 字节指纹（256 位低频结构、128 位横向梯度、16×16 灰度图）或解码失败后的 attempts 和 retry_at。item_similarity_pairs 使用有序 ID 对作联合主键，另建反向索引，存算法版本、score、discovered_at、ignored_at 和 ignored_by。重算更新分数时保留人工字段。
+
+config.similarity_revision 用于结果失效。关系写入在事务中更新版本，items 的删改触发器负责回收站、恢复、换组和永久删除。恢复时撤销指纹，后台补算；永久删除清理两端关系。组内边和软删除边在读时过滤。集合不落表。
+
+### 0034 相似分析范围
+
+similarity_items 视图只含支持类型且 deleted_at 和 diff_cover_id 均为空的图片。首图和组员不生成新指纹或关系，历史关系及人工忽略保留但不可见。similarity_ungroup 在归属清空时撤销旧指纹，下次补算分组期间新增的匹配。
+
+### 0035 缩略图分析
+
+similarity_items 增加 file_path，排除当前缩略图生成器无法解码的 AVIF、HEIC。算法 v2 的 308 字节指纹追加 RGB 均值和灰度标准差。标准差低于 2 时不建立关系，低于 12 时任一通道均值差超过 12 也不建立关系。指纹为空、attempts 为 0 且 retry_at 大于 0 表示等待缩略图，retry_at 为 0 时已可调度。旧版指纹分批重算，推荐仅使用当前版本的关系，重算沿用已有忽略决定。
+
+### 0036 相似分析重试调度
+
+item_fingerprints_due 仅索引空指纹行，按算法版本、重试时间、Item ID 领取到期项。similarity_snapshot_failures 视图从唯一缩略图周期任务的 checkpoint 读取已放弃的 ID。分析任务的 checkpoint.retry_first 记录本轮是否优先重试，供下一轮交替使用。

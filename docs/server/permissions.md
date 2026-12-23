@@ -8,10 +8,10 @@
 
 | 角色 | 数值 | 网页入口与能力概览 |
 | --- | ---: | --- |
-| `ADMIN` | 5 | 当前用户、图片库、标签、收集、渠道、回收站、设置。可管理用户、任务和渠道；平台凭据与收集记录按账号隔离。 |
-| `MANAGER` | 4 | 当前用户、图片库、标签、回收站。可写媒体、管理差分组和全部标签，包括永久删除回收站图片。 |
-| `USER` | 3 | 当前用户、图片库、标签。可创建标签、管理自己创建的标签，以及批量修改图片的标签关联。 |
-| `VISITOR` | 2 | 当前用户、图片库。可浏览、下载原图、读取标签并用其筛选图片；侧栏没有独立的标签页面入口。 |
+| `ADMIN` | 5 | 当前用户、图片库、相似图片、标签、收集、渠道、回收站、设置。可管理用户、任务和渠道；平台凭据与收集记录按账号隔离。 |
+| `MANAGER` | 4 | 当前用户、图片库、相似图片、标签、回收站。可写媒体、管理差分组和全部标签，包括永久删除回收站图片。 |
+| `USER` | 3 | 当前用户、图片库、相似图片、标签。可创建标签、管理自己创建的标签，以及批量修改图片的标签关联。 |
+| `VISITOR` | 2 | 当前用户、图片库、相似图片。可浏览、下载原图、读取标签并用其筛选图片；侧栏没有独立的标签页面入口。 |
 | `UNKNOWN` | 1 | 可登录、查看当前账号信息和修改自己的密码。服务端返回空业务菜单。 |
 | 匿名 | — | 登录页面。公开接口见下表。 |
 
@@ -35,6 +35,8 @@
 
 | 接口 | 功能 | ADMIN | MANAGER | USER | VISITOR | UNKNOWN | 匿名 | 说明 |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `GET /api/item/similar` | 相似集合和单图直接匹配 | ✓ | ✓ | ✓ | ✓ | — | — | 顶级导航 /similar、右键查找相似图片。仅未分组 JPEG、PNG、WebP、PSD，可查看忽略记录和缩略图等待、失败数量。 |
+| `PUT /api/item/similar` | 整理相似图片 | ✓ | ✓ | — | — | — | — | manage_similarity。全库忽略、恢复、批量移入差分组或普通图集合只保留一张。 |
 | `GET /api/item/list` | 浏览和筛选图片库 | ✓ | ✓ | ✓ | ✓ | — | — | 普通媒体和差分首图；可按标签、日期和媒体类型筛选。 |
 | `GET /api/item/{id}` | 查询媒体及差分成员 | ✓ | ✓ | ✓ | ✓ | — | — | 活动条目。 |
 | `GET /api/item/detail/{id}` | 预览媒体 | ✓ | ✓ | ✓ | ✓ | — | — | 活动条目；特定格式使用预览文件。 |
@@ -44,8 +46,8 @@
 | `POST /api/item` | 上传原始文件 | ✓ | ✓ | — | — | — | — | 请求体为文件二进制。 |
 | `PUT /api/item/{id}` | 修改媒体名称 | ✓ | ✓ | — | — | — | — | 无媒体创建者限制。 |
 | `PUT /api/item/{id}/source-url` | 修改来源链接 | ✓ | ✓ | — | — | — | — | 无媒体创建者限制。 |
-| `PUT /api/item/merge` | 合并图片记录 | ✓ | ✓ | — | — | — | — | 指定所选活动图片中的保留项，其余移入回收站。 |
-| `DELETE /api/item/{id}` | 移入回收站 | ✓ | ✓ | — | — | — | — | 软删除，并维护差分组。 |
+| `PUT /api/item/merge` | 合并图片记录 | ✓ | ✓ | — | — | — | — | 指定所选活动图片中的保留项，其余移入回收站。相似页附带 similarity_revision，限未分组图片。 |
+| `DELETE /api/item/{id}` | 移入回收站 | ✓ | ✓ | — | — | — | — | 软删除，并维护差分组。相似页附带 similarity_revision，限未分组图片。 |
 | `GET /api/item/trash` | 查看回收站 | ✓ | ✓ | — | — | — | — | 可查看全库已删除条目。 |
 | `GET /api/item/trash/{id}/preview` | 预览回收站媒体 | ✓ | ✓ | — | — | — | — | 仅已软删除的图片和视频。卡片优先使用已有缩略图，支持查看大图或播放视频。 |
 | `POST /api/item/{id}/restore` | 恢复媒体 | ✓ | ✓ | — | — | — | — | 仅回收站条目，保留既有 ID。 |
@@ -164,7 +166,7 @@
 
 ## 前端动作提示
 
-- 登录和用户检查返回账号级 `allowed_actions`。ADMIN 有 `upload_image`、`register_user`、`update_user_role`、`update_username`、`manage_channels`、`add_tag`、`batch_add_tag`；MANAGER 有 `upload_image`、`add_tag`、`batch_add_tag`；USER 有 `add_tag`、`batch_add_tag`；VISITOR、UNKNOWN 为空。
+- 登录和用户检查返回账号级 `allowed_actions`。ADMIN 有 `upload_image`、`manage_similarity`、`register_user`、`update_user_role`、`update_username`、`manage_channels`、`add_tag`、`batch_add_tag`；MANAGER 有 `upload_image`、`manage_similarity`、`add_tag`、`batch_add_tag`；USER 有 `add_tag`、`batch_add_tag`；VISITOR、UNKNOWN 为空。
 - 媒体响应另外为 ADMIN、MANAGER 返回 `edit`、`update_source_url`、`delete`，为 USER 及以上返回 `add_tag`。图片标签查询返回的绑定级动作见标签表。
 
 ## 更新规则

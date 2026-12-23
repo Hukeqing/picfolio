@@ -25,7 +25,7 @@ import {
   snapshotDiffGroupItems,
   getListItemDeleteActionState,
   isDiffCoverItem,
-  isImageItem,
+  canFindSimilar,
   orderOptions
 } from '../utils'
 import type { PicturesDisplayMode } from '../hooks/usePicturesSection'
@@ -494,6 +494,10 @@ const PicturesSection = ({
         : () => openCreateDiffGroupDialog(targetItems)
     }
   }
+  const similarAction = (item: ItemSummary): ContextMenuItem[] => canFindSimilar(item) ? [{
+    key: 'similar', label: '查找相似图片', icon: <MenuDetailIcon />,
+    onClick: () => onNavigate(`/similar/${item.id}`)
+  }] : []
   const openDiffThumbMenu = (event: ReactMouseEvent, item: ItemSummary) => {
     if (!selectedItem?.diff_items?.length) return
     const currentCoverId = selectedItem.diff_cover_id ?? selectedItem.id
@@ -615,6 +619,7 @@ const PicturesSection = ({
         }
       },
       ...getCopyImageActions(contextMenuItems),
+      ...similarAction(item),
       {
         key: `detail-${item.id}`,
         label: '查看详情',
@@ -903,6 +908,7 @@ const PicturesSection = ({
                     openMenu(event, {
                       data: selectedItem,
                       items: [
+                        ...similarAction(selectedItem),
                         {
                           key: `detail-copy-original-${selectedItem.id}`,
                           label: '复制原图',

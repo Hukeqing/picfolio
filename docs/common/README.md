@@ -221,3 +221,7 @@ POST /api/item/tags/batch/list
 渠道系统首期支持 Telegram：Bot=渠道，chat/topic=频道，独立推送订阅多对一属于频道。新增三张配置表；执行和去重复用 internal_events，调度只用 dispatch_events。网页与API仅ADMIN可用，权限码 manage_channels；Bot命令另外要求当前Bot白名单用户。详见 [Telegram Channels](../server/channels.md)。
 
 所有渠道统一只处理差分组首图事件，成员事件不单独触发推送；条件及模板以首图为准，实际推送包含整组活动图片。成员由服务端展开，前端不展开；Telegram 按相册能力分批发送并保存批次进度。
+
+## 相似图片
+
+相似集合按直接匹配的连通分量生成，A 与 B、B 与 C 匹配时集合含 ABC，右键 A 只命中 B。差分组首图和组员均不参与分析和检索。涉及差分组、回收站和人工忽略的边不参与集合。忽略是全库操作，新图片仍可能连接旧对象。分组或软删除不会清除原有直接关系。

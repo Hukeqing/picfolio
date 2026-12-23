@@ -180,6 +180,26 @@ const MIGRATIONS: &[Migration] = &[
         name: "diff_position",
         sql: include_str!("../migrations/0032_diff_position.sql"),
     },
+    Migration {
+        version: 33,
+        name: "similarity",
+        sql: include_str!("../migrations/0033_similarity.sql"),
+    },
+    Migration {
+        version: 34,
+        name: "similarity_scope",
+        sql: include_str!("../migrations/0034_similarity_scope.sql"),
+    },
+    Migration {
+        version: 35,
+        name: "similarity_snapshots",
+        sql: include_str!("../migrations/0035_similarity_snapshots.sql"),
+    },
+    Migration {
+        version: 36,
+        name: "similarity_retries",
+        sql: include_str!("../migrations/0036_similarity_retries.sql"),
+    },
 ];
 
 impl SqliteManager {

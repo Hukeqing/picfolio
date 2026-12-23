@@ -33,3 +33,5 @@ pub use user::{
     check_user, login_user, register_user, update_password, update_role, update_username,
 };
 pub mod channel;
+
+pub mod similarity;
