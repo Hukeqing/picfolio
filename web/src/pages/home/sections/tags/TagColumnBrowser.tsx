@@ -6,6 +6,7 @@ import Dialog from '../../../../component/dialog'
 import Checkbox from '../../../../component/checkbox'
 import type { TagBatchParent } from '../../hooks/useTagBatchParent'
 import PageHeaderActions from '../PageHeaderActions'
+import InputField from '../../../../component/input-field'
 import Button from '../../../../component/button'
 import { useContextMenu } from '../../../../component/context-menu'
 import { matchesSearchKeyword } from '../../../../utils/search'
@@ -229,22 +230,12 @@ export default function TagColumnBrowser({
       <PageHeaderActions>
         <div className="home__page-metrics" aria-label="标签统计">
           <span>{totalTagCount} 个标签</span><span>{tagTree.length} 个顶层分组</span>
-          {batch.selected.length > 1 ? <span>已选 {batch.selected.length} 个</span> : null}
         </div>
         <div className="home__page-primary-actions">
-          <label className="home__tag-browser-search-wrap home__page-search">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.25" stroke="currentColor" strokeWidth="1.5" />
-              <path d="m10.25 10.25 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-            <input
-              className="home__tag-browser-search"
-              value={searchKeyword}
-              onChange={(event) => onSearchKeywordChange(event.target.value)}
-              placeholder="搜索所有层级的标签"
-              aria-label="搜索标签"
-            />
-          </label>
+          <div className="home__page-search">
+            <InputField type="search" value={searchKeyword} ariaLabel="搜索标签"
+              onChange={event => onSearchKeywordChange(event.target.value)} placeholder="搜索所有层级的标签" />
+          </div>
           <Button variant="neutral" status={isLoadingTags ? 'loading' : 'normal'} onClick={() => void fetchTags()}>
             刷新
           </Button>
@@ -262,7 +253,8 @@ export default function TagColumnBrowser({
           ))}
         </nav>
         <div className="home__tag-grid-actions">
-          <span>{nodes.length} 个标签</span>
+          {batch.selected.length > 1 ? <span>已选 {batch.selected.length} 个</span>
+            : isGlobalSearch || level ? <span>{nodes.length} 个标签</span> : null}
           {batch.selected.length > 1 ? <><Button variant="neutral" onClick={batch.open}>更改上级</Button><Button variant="neutral" onClick={batch.openMerge}>合并</Button><Button variant="neutral" onClick={batch.clear}>取消选择</Button></> : null}
           {!isGlobalSearch && level && canManageTags ? <Button variant="primary" onClick={() => openAddTagDialog(level.id, true)}>新增子标签</Button> : null}
         </div>

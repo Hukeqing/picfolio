@@ -866,3 +866,75 @@ fn continuation_and_deferral_do_not_consume_failure_retries() {
     assert_eq!(status(&db).1, 0);
     assert_eq!(calls.load(Ordering::SeqCst), 7);
 }
+
+#[test]
+fn concurrent_write_during_planning_restarts_without_publishing_stale_work() {
+    let db = TestDatabase::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (publisher, jobs) = system(
+        &db,
+        EventConfig {
+            max_retries: 0,
+            ..Default::default()
+        },
+        |system| {
+            let calls = calls.clone();
+            let pool = db.pool.clone();
+            system.register_context("plan", EventKind::ItemTagsChanged, move |_,ctx| {
+            let attempt = calls.fetch_add(1,Ordering::SeqCst);
+            let ok=ctx.try_plan(|_| {
+                if attempt==0 {
+                    let writer=pool.get().unwrap();
+                    writer.busy_timeout(std::time::Duration::ZERO).unwrap();
+                    writer.execute("INSERT INTO tags(name,creator,is_delete,created_at,updated_at) VALUES('during-plan',1,0,1,1)",[]).unwrap();
+                }
+                Ok(attempt)
+            }, |tx, prepared| {
+                assert_eq!(prepared,1);
+                ctx.save(tx,serde_json::json!({"page":1}),Value::Null)
+            }).unwrap();
+            if ok {HookResult::Succeeded} else {HookResult::Continue(now_ms()+5000)}
+        }).unwrap();
+        },
+    );
+    record(&db, &publisher, 1);
+    run_due(&db, &publisher, &jobs);
+    assert_eq!(status(&db).2[0].progress, Value::Null);
+    run_due(&db, &publisher, &jobs);
+    let (state, retries, consumers) = status(&db);
+    assert_eq!((state.as_str(), retries), ("succeeded", 0));
+    assert_eq!(consumers[0].progress, serde_json::json!({"page":1}));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn repeated_snapshot_conflicts_commit_only_the_fresh_single_step() {
+    let db = TestDatabase::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (publisher, jobs) = system(&db, EventConfig::default(), |system| {
+        let pool = db.pool.clone();
+        let calls = calls.clone();
+        system.register_context("plan", EventKind::ItemTagsChanged, move |_, ctx| {
+            ctx.plan_transaction(|tx, limit| {
+                let attempt = calls.fetch_add(1, Ordering::SeqCst);
+                assert_eq!(limit, [8, 2, 1][attempt]);
+                let seen: usize = tx.query_row("SELECT count(*) FROM tags WHERE name LIKE 'conflict-%'", [], |r| r.get(0)).unwrap();
+                if attempt < 2 {
+                    let writer = pool.get().unwrap();
+                    writer.execute("INSERT INTO tags(name,creator,is_delete,created_at,updated_at) VALUES(?1,1,0,1,1)", [format!("conflict-{attempt}")]).unwrap();
+                }
+                Ok(seen)
+            }, |tx, seen| {
+                assert_eq!(seen, 2);
+                ctx.save(tx, serde_json::json!({"seen":seen}), Value::Null)
+            }).unwrap();
+            HookResult::Succeeded
+        }).unwrap();
+    });
+    record(&db, &publisher, 1);
+    run_due(&db, &publisher, &jobs);
+    let (state, retries, consumers) = status(&db);
+    assert_eq!((state.as_str(), retries), ("succeeded", 0));
+    assert_eq!(consumers[0].progress, serde_json::json!({"seen":2}));
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}

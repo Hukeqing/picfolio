@@ -4,6 +4,7 @@ import './style.css'
 
 type ImageViewerProps = {
   src: string
+  viewGroup?: number
   holdPreview?: boolean
   previewSrc?: string
   alt?: string
@@ -23,7 +24,7 @@ type Point = {
 
 type View = Point & { scale: number }
 
-const ImageViewer = ({ src, previewSrc, holdPreview = false, alt = '', className = '', style }: ImageViewerProps) => {
+const ImageViewer = ({ src, previewSrc, viewGroup, holdPreview = false, alt = '', className = '', style }: ImageViewerProps) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
   const [container, setContainer] = useState<Size>({ width: 0, height: 0 })
@@ -43,8 +44,12 @@ const ImageViewer = ({ src, previewSrc, holdPreview = false, alt = '', className
     return () => observer.disconnect()
   }, [])
 
+  const lastImage = useRef<{ group?: number; width: number; height: number } | null>(null)
   useLayoutEffect(() => {
-    setManual(null)
+    if (viewGroup === undefined || lastImage.current?.group !== viewGroup) {
+      setManual(null)
+      lastImage.current = null
+    }
     setAnimateZoom(false)
     setImage(null)
     setFailedSrc(null)
@@ -133,8 +138,22 @@ const ImageViewer = ({ src, previewSrc, holdPreview = false, alt = '', className
     }
     if (imageRef.current !== node) return
     const { naturalWidth: width, naturalHeight: height } = node
-    if (width && height) setImage({ src, width, height })
+    if (!width || !height) return
+    const previous = lastImage.current
+    if (previous?.width !== width || previous.height !== height) setManual(null)
+    lastImage.current = { group: viewGroup, width, height }
+    setImage({ src, width, height })
   }
+
+  // Keep the thumbnail aligned with the zoomed original while it decodes.
+  const previewStyle: CSSProperties | undefined = manual && viewGroup !== undefined && lastImage.current?.group === viewGroup
+    ? {
+        width: lastImage.current.width * manual.scale,
+        height: lastImage.current.height * manual.scale,
+        transform: `translate(${manual.x}px, ${manual.y}px)`,
+        maxWidth: 'none'
+      }
+    : undefined
 
   const zoomByButton = (factor: number) => {
     setAnimateZoom(true)
@@ -195,7 +214,7 @@ const ImageViewer = ({ src, previewSrc, holdPreview = false, alt = '', className
         onLostPointerCapture={endDrag}
       >
         {previewSrc && previewSrc !== src && (
-          <img className="image-viewer__preview" data-covered={ready || undefined} src={previewSrc} alt="" draggable={false} />
+          <img className="image-viewer__preview" style={previewStyle} data-covered={ready || undefined} src={previewSrc} alt="" draggable={false} />
         )}
         <img
           key={src}

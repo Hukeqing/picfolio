@@ -437,7 +437,9 @@ export const usePicturesSection = ({
     }
   }, [createDiffGroupCoverId, createDiffGroupItems, currentUser, isCreatingDiffGroup, isCreateDiffGroupDialogOpen, onNavigate, selectedListItemIds, selectSingleListItem])
 
+  const tagRequest = useRef(0)
   const fetchItemTags = useCallback(async (itemId: number) => {
+    const requestId = ++tagRequest.current
     if (!currentUser) {
       setItemTags([])
       setItemTagsError('')
@@ -446,21 +448,23 @@ export const usePicturesSection = ({
     setIsLoadingItemTags(true)
     setItemTagsError('')
     try {
-      const data = await request<ItemTag[]>(`/api/item/${itemId}/tags`, {
+      const data = await request<Array<{ item_id: number; tags: ItemTag[] }>>('/api/item/tags/batch/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_ids: [itemId] }),
         onUnauthorized: () => onNavigate('/login'),
-        onError: (message) => {
+        onError: message => {
+          if (requestId !== tagRequest.current) return
           setItemTags([])
           setItemTagsError(message)
         }
       })
-      if (!data) {
-        setItemTags([])
-        return
-      }
-      setItemTags(Array.isArray(data) ? data : [])
+      if (requestId !== tagRequest.current || !Array.isArray(data)) return
+      const tags = data.find(entry => entry.item_id === itemId)?.tags
+      setItemTags(Array.isArray(tags) ? tags : [])
       setDeletingItemTagIds({})
     } finally {
-      setIsLoadingItemTags(false)
+      if (requestId === tagRequest.current) setIsLoadingItemTags(false)
     }
   }, [currentUser, onNavigate])
 
@@ -1130,6 +1134,7 @@ export const usePicturesSection = ({
       return
     }
     void fetchItemTags(selectedItemId)
+    return () => { tagRequest.current += 1 }
   }, [selectedItemId, fetchItemTags, resetAddItemTagDialog])
 
   useEffect(() => {
@@ -1169,12 +1174,14 @@ export const usePicturesSection = ({
     setIsSavingSourceUrl(false)
   }, [selectedItem])
 
+  // Initialize the panel only on entry, not when changing a group member.
+  const viewingPicture = selectedItemId !== null
   useEffect(() => {
-    if (selectedItemId === null) return
+    if (!viewingPicture) return
     const width = contentRef.current?.clientWidth ?? window.innerWidth
     const shouldCollapse = width * 0.3 < 300
     setIsDetailPanelOpen(!shouldCollapse)
-  }, [selectedItemId])
+  }, [viewingPicture])
 
   useEffect(() => {
     if (activeKey !== 'pictures') return
@@ -1391,6 +1398,7 @@ export const usePicturesSection = ({
     itemsError,
     isLoadingMore,
     hasMoreItems,
+    refreshAfterImageMerge,
     loadItems,
     deleteItemTag,
     fetchItemTags,

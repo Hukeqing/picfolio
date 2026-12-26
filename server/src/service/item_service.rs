@@ -1743,11 +1743,9 @@ impl ItemService {
                 .db
                 .get()
                 .map_err(|e| KError::InternalServerError(format!("DB pool error: {e}")))?;
-            let tx = db
-                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                .map_err(|e| {
-                    KError::InternalServerError(format!("Begin intake import transaction: {e}"))
-                })?;
+            let tx = crate::db::timing::immediate(&mut db).map_err(|e| {
+                KError::InternalServerError(format!("Begin intake import transaction: {e}"))
+            })?;
             let (owner, source_url, raw_media, raw_options, status, decision, version, raw_metadata):
                 (i32, String, String, String, String, Option<String>, i64, String) = tx.query_row(
                 "SELECT owner_user_id, source_url, media_json, import_options_json, status, review_decision, state_version, metadata_json FROM intakes WHERE id = ?1",
@@ -2211,10 +2209,24 @@ impl ItemService {
         if let Some(expected) = similarity_revision {
             super::similarity::check_targets(&tx, expected, item_ids)?;
         }
-        let target = Self::get_item_by_id_tx(&tx, target_item_id)?;
+        Self::merge_images_tx(&tx, target_item_id, &ids, actor, &self.events)?;
+        tx.commit()
+            .map_err(|e| KError::InternalServerError(e.to_string()))?;
+        self.events.wake();
+        Ok(())
+    }
+
+    pub(super) fn merge_images_tx(
+        tx: &rusqlite::Transaction<'_>,
+        target_item_id: i64,
+        ids: &std::collections::BTreeSet<i64>,
+        actor: i32,
+        events: &EventPublisher,
+    ) -> Result<(), KError> {
+        let target = Self::get_item_by_id_tx(tx, target_item_id)?;
         let mut selected = vec![target];
         for id in ids.iter().filter(|id| **id != target_item_id) {
-            selected.push(Self::get_item_by_id_tx(&tx, *id)?);
+            selected.push(Self::get_item_by_id_tx(tx, *id)?);
         }
         let mut seen_urls = std::collections::HashSet::new();
         let mut urls = Vec::new();
@@ -2229,7 +2241,7 @@ impl ItemService {
                 }
             }
         }
-        let json_ids = serde_json::to_string(&ids)?;
+        let json_ids = serde_json::to_string(ids)?;
         let tags: Vec<i64> = {
             let mut statement = tx.prepare("SELECT DISTINCT tag.id FROM item_tags relation JOIN tags tag ON tag.id = relation.tag_id AND tag.is_delete = 0 WHERE relation.item_id IN (SELECT value FROM json_each(?1))")
                 .map_err(|e| KError::InternalServerError(e.to_string()))?;
@@ -2240,9 +2252,9 @@ impl ItemService {
                 .map_err(|e| KError::InternalServerError(e.to_string()))?
         };
         for id in ids.iter().filter(|id| **id != target_item_id) {
-            Self::soft_delete_item_tx(&tx, *id, Some(actor))?;
+            Self::soft_delete_item_tx(tx, *id, Some(actor))?;
         }
-        let target = Self::get_item_by_id_tx(&tx, target_item_id)?;
+        let target = Self::get_item_by_id_tx(tx, target_item_id)?;
         let mut tag_targets = std::collections::BTreeSet::from([target_item_id]);
         if let Some(cover) = target.diff_cover_id {
             let mut statement = tx
@@ -2255,7 +2267,7 @@ impl ItemService {
                 .map_err(|e| KError::InternalServerError(e.to_string()))?;
             tag_targets.extend(members);
         }
-        let mut changes = TagChanges::new(&self.events);
+        let mut changes = TagChanges::new(events);
         let now = Utc::now().timestamp();
         for id in tag_targets {
             for tag in &tags {
@@ -2269,10 +2281,7 @@ impl ItemService {
             params![serde_json::to_string(&urls)?, now, target_item_id],
         )
         .map_err(|e| KError::InternalServerError(e.to_string()))?;
-        changes.record_tx(&tx, &self.events, Uuid::new_v4(), actor)?;
-        tx.commit()
-            .map_err(|e| KError::InternalServerError(e.to_string()))?;
-        self.events.wake();
+        changes.record_tx(tx, events, Uuid::new_v4(), actor)?;
         Ok(())
     }
 

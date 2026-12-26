@@ -1237,7 +1237,7 @@ const HomePage = ({ onNavigate, currentUser, pathname, onLogout, onLoginSuccess 
         </section>
       ) : activeKey === 'similar' ? (
         <section className="home__content home__content--page">
-          <SimilarSection key={pathname} reference={Number(pathname.split('/')[2]) || undefined} manage={!!currentUser?.allowed_actions?.includes('manage_similarity')} onNavigate={onNavigate} />
+          <SimilarSection key={pathname} onPicturesChanged={pictures.refreshAfterImageMerge} reference={Number(pathname.split('/')[2]) || undefined} manage={!!currentUser?.allowed_actions?.includes('manage_similarity')} onNavigate={onNavigate} />
         </section>
       ) : activeKey === 'trash' ? (
         <section className="home__content home__content--page">

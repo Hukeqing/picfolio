@@ -13,7 +13,7 @@ export type Match = {
 }
 export type SetResult = { score: number; items: Match[] }
 type Results = { revision: number; total: number; groups: SetResult[]; stats: [number, number, number]; waiting_snapshots: number; failed_snapshots: number }
-export type Operation = 'keep' | 'restore' | 'ignore' | 'ignore_pair' | 'create' | 'merge' | 'assign' | 'combine' | 'delete'
+export type Operation = 'merge_set' | 'restore' | 'ignore' | 'ignore_pair' | 'create' | 'merge' | 'assign' | 'combine' | 'delete'
 export type Target = { action: Operation; items: Match[]; primary: number; revision: number; minimum: number }
 
 export function useSimilarImages(reference: number | undefined, onNavigate: (path: string) => void) {

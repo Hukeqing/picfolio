@@ -458,8 +458,7 @@ impl JobService {
             .db
             .get()
             .map_err(|e| KError::InternalServerError(format!("Job database error: {}", e)))?;
-        let tx = conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        let tx = crate::db::timing::immediate(&mut conn)
             .map_err(|e| KError::InternalServerError(format!("Claim job failed: {}", e)))?;
         let candidate: Option<(String, String, String, String)> = tx
             .query_row(
@@ -520,8 +519,7 @@ impl JobService {
             .db
             .get()
             .map_err(|e| KError::InternalServerError(e.to_string()))?;
-        let tx = conn
-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        let tx = crate::db::timing::immediate(&mut conn)
             .map_err(|e| KError::InternalServerError(e.to_string()))?;
         let record: Option<(String, String)> = tx
             .query_row("SELECT kind, status FROM jobs WHERE id = ?1", [id], |row| {

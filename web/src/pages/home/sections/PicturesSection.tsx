@@ -141,6 +141,8 @@ type PicturesSectionProps = {
   createItemTagParentId: number | null
   setCreateItemTagParentId: Dispatch<SetStateAction<number | null>>
   isCreatingItemTag: boolean
+  refreshSelectedItem: () => Promise<void>
+  fetchItemTags: (id: number) => Promise<void>
   isLoadingSelectedItem: boolean
   selectedItemError: string
   isDetailPanelOpen: boolean
@@ -293,6 +295,8 @@ const PicturesSection = ({
   createItemTagParentId,
   setCreateItemTagParentId,
   isCreatingItemTag,
+  refreshSelectedItem,
+  fetchItemTags,
   isLoadingSelectedItem,
   selectedItemError,
   isDetailPanelOpen,
@@ -735,29 +739,34 @@ const PicturesSection = ({
       <div className="home__content" ref={contentRef}>
         <div className="home__top-bar">
           {selectedItemId !== null ? (
-            <>
-              <div className="home__top-left">
-                <button type="button" className="home__menu-toggle" onClick={onToggleNavDrawer} aria-label="打开页面导航">
-                  <span className="home__menu-toggle-icon" aria-hidden="true">☰</span>
-                </button>
-                <Button variant="neutral" onClick={closeDetail}>
-                  Back
-                </Button>
-              </div>
-              <div className="home__top-actions">
-                {canDeleteItem ? (
-                  <Button variant="danger" onClick={() => openDeleteItemDialog()}>
-                    移入回收站
-                  </Button>
-                ) : null}
-                <Button variant="neutral" onClick={() => setIsDetailPanelOpen((prev) => !prev)}>
-                  {isDetailPanelOpen ? '收起详情' : '展开详情'}
-                </Button>
-                <Button variant="neutral" status={isLoadingItems ? 'loading' : 'normal'} onClick={() => void loadItems(1, false)}>
-                  Refresh
-                </Button>
-              </div>
-            </>
+            <div className="home__viewer-toolbar">
+              <button type="button" className="home__menu-toggle" onClick={onToggleNavDrawer} aria-label="打开页面导航">
+                <span className="home__menu-toggle-icon" aria-hidden="true">☰</span>
+              </button>
+              <Button variant="neutral" onClick={closeDetail}>返回</Button>
+              <strong title={selectedItem?.name}>{selectedItem?.name || `#${selectedItemId}`}</strong>
+              <Button variant="neutral" aria-expanded={isDetailPanelOpen} onClick={() => setIsDetailPanelOpen(prev => !prev)}>
+                {isDetailPanelOpen ? '收起详情' : '展开详情'}
+              </Button>
+              <Button variant="neutral" aria-haspopup="menu" onClick={event => openMenu(event, {
+                anchorToTarget: true,
+                items: [
+                  { key: 'refresh', label: '刷新详情', disabled: isLoadingSelectedItem || isEditingName,
+                    onClick: () => { void refreshSelectedItem(); void fetchItemTags(selectedItemId) } },
+                  ...(selectedItem ? [
+                    { key: 'copy', label: '复制原图', icon: <MenuCopyIcon />, onClick: () => copyItems([selectedItem], 'original') },
+                    { key: 'download', label: '下载图片', icon: <MenuDownloadIcon />, onClick: () => {
+                      void downloadFile(`/api/item/download/${selectedItem.id}`, {
+                        filename: selectedItem.name, onUnauthorized: () => onNavigate('/login')
+                      })
+                    } },
+                    ...similarAction(selectedItem)
+                  ] : []),
+                  ...(canDeleteItem && selectedItem ? [{ key: 'trash', label: '移入回收站', danger: true,
+                    icon: <MenuRemoveIcon />, onClick: () => openDeleteItemDialog(selectedItem) }] : [])
+                ]
+              })}>更多</Button>
+            </div>
           ) : (
             <>
               <PicturesToolbar
@@ -882,7 +891,7 @@ const PicturesSection = ({
                 </div>
               )}
               {isLoadingMore ? <Loading variant="inline" message="正在加载更多图片" /> : null}
-              {!hasMoreItems && imageItems.length > 0 ? <p className="home__load-more">No more items.</p> : null}
+              {!hasMoreItems && imageItems.length > 0 ? <p className="home__load-more">已显示全部图片</p> : null}
             </div>
           ) : null}
 
@@ -900,7 +909,8 @@ const PicturesSection = ({
                   src={selectedItemPreviewSrc}
                   alt={selectedItem?.name ?? `Item ${selectedItemId}`}
                   diffItems={selectedItem?.diff_items}
-                  currentItemId={selectedItem?.id}
+                  currentItemId={selectedItemId}
+                  awaitingDetail={!selectedItem && !selectedItemError}
                   onNavigate={onNavigate}
                   onDiffContextMenu={openDiffThumbMenu}
                   onContextMenu={(event) => {
@@ -934,7 +944,6 @@ const PicturesSection = ({
                         onCancelEdit={cancelEditName}
                         onSave={() => void saveItemName()}
                       />
-                      <PictureDetailMetadata item={selectedItem} />
 
                       <PictureDetailTags
                         canAdd={canAddItemTag}
@@ -955,6 +964,7 @@ const PicturesSection = ({
                       />
 
                       <PictureDetailSources item={selectedItem} canEdit={canUpdateSourceUrl} onEdit={startEditSourceUrl} />
+                      <PictureDetailMetadata item={selectedItem} />
                     </div>
                   ) : (
                     <>
@@ -963,7 +973,7 @@ const PicturesSection = ({
                       ) : selectedItemError ? (
                         <p className="home__error">{selectedItemError}</p>
                       ) : (
-                        <p className="home__empty">No detail data.</p>
+                        <EmptyState kind="pictures" compact message="暂无图片详情" />
                       )}
                     </>
                   )}

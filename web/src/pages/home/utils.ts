@@ -52,9 +52,18 @@ const similarityTypes = new Set<string | number>([1, 2, 3, 7, 'JPEG', 'PNG', 'WE
 export const canFindSimilar = (item: ItemSummary): boolean =>
   item.diff_cover_id == null && similarityTypes.has(typeof item.file_type === 'string' ? item.file_type.toUpperCase() : item.file_type)
 
+export function similarityDiffSelection<T extends { id: number; cover: number | null }>(items: T[], selected: T[]) {
+  const members = selected.length === 1 ? items : selected
+  if (members.length < 2 || members.some(item => item.cover != null)) return null
+  const primary = selected.length === 1
+    ? selected[0].id
+    : members.reduce((min, item) => Math.min(min, item.id), Infinity)
+  return { members, primary }
+}
+
 export const removesSimilarityReference = (reference: number | undefined, action: string, ids: number[], primary: number): boolean =>
   reference !== undefined && ids.includes(reference) &&
-  (['delete', 'create', 'assign', 'merge'].includes(action) || (['combine', 'keep'].includes(action) && primary !== reference))
+  (['delete', 'create', 'assign', 'merge'].includes(action) || (['combine', 'merge_set', 'keep'].includes(action) && primary !== reference))
 
 export const isDiffCoverItem = (item: ItemSummary): boolean =>
   item.diff_cover_id != null && item.diff_cover_id === item.id

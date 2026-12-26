@@ -2,9 +2,7 @@ use crate::common::response::KError;
 use crate::db::DbPool;
 use crate::service::common::{common_select, common_select_all, parse_datetime};
 use chrono::Utc;
-use rusqlite::{
-    Connection, OptionalExtension, Row, Statement, Transaction, TransactionBehavior, params,
-};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -265,7 +263,13 @@ impl TagService {
         let mut children: HashMap<i64, Vec<i64>> = HashMap::new();
         {
             let mut tags = tx
-                .prepare("SELECT id, parent_id, cover_item_id FROM tags WHERE is_delete = 0")
+                .prepare(
+                    "SELECT t.id, t.parent_id, CASE WHEN t.cover_item_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM item_tags it JOIN items i ON i.id=it.item_id
+                    WHERE it.tag_id=t.id AND it.item_id=t.cover_item_id
+                    AND i.deleted_at IS NULL AND i.file_type BETWEEN 1 AND 7
+                ) THEN t.cover_item_id END FROM tags t WHERE t.is_delete=0",
+                )
                 .map_err(db_error)?;
             let mut rows = tags.query([]).map_err(db_error)?;
             while let Some(row) = rows.next().map_err(db_error)? {
@@ -277,40 +281,64 @@ impl TagService {
             }
         }
 
-        let mut manual = tx.prepare(VALID_MANUAL_COVER).map_err(db_error)?;
-        // Older items may store created_at as a SQLite timestamp string.
-        let mut direct = tx
-            .prepare(
-                "SELECT CASE WHEN typeof(i.created_at) = 'text' THEN unixepoch(i.created_at)
-                            ELSE CAST(i.created_at AS INTEGER) END AS created_ts, i.id
-                 FROM item_tags it JOIN items i ON i.id = it.item_id
-                 WHERE it.tag_id = ?1 AND i.deleted_at IS NULL AND i.file_type BETWEEN 1 AND 7
-                 ORDER BY created_ts DESC, i.id DESC LIMIT 1",
-            )
-            .map_err(db_error)?;
+        // Only automatic roots need their descendants. A child's manual choice
+        // never overrides the latest real binding inherited by its parent.
+        let mut pending: Vec<_> = ids
+            .iter()
+            .copied()
+            .filter(|id| matches!(overrides.get(id), Some(None)))
+            .collect();
+        let mut needed = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if needed.insert(id)
+                && let Some(descendants) = children.get(&id)
+            {
+                pending.extend(descendants);
+            }
+        }
+
+        let mut direct = HashMap::<i64, CoverCandidate>::new();
+        if !needed.is_empty() {
+            // Stream candidates through the (tag_id, item_id) index. Keep just
+            // one per tag and avoid a temporary ORDER BY tree for each tag.
+            let mut stmt = tx.prepare(
+                "SELECT it.tag_id, CASE WHEN typeof(i.created_at) = 'text' THEN unixepoch(i.created_at)
+                        ELSE CAST(i.created_at AS INTEGER) END, i.id
+                 FROM item_tags it JOIN items i ON i.id=it.item_id
+                 WHERE it.tag_id IN (SELECT value FROM json_each(?1))
+                   AND i.deleted_at IS NULL AND i.file_type BETWEEN 1 AND 7"
+            ).map_err(db_error)?;
+            let mut rows = stmt
+                .query([serde_json::to_string(&needed)?])
+                .map_err(db_error)?;
+            while let Some(row) = rows.next().map_err(db_error)? {
+                let candidate = CoverCandidate {
+                    created_at: row.get(1).map_err(db_error)?,
+                    item_id: row.get(2).map_err(db_error)?,
+                };
+                direct
+                    .entry(row.get(0).map_err(db_error)?)
+                    .and_modify(|best| *best = (*best).max(candidate))
+                    .or_insert(candidate);
+            }
+        }
+        drop(tx);
+        drop(conn);
+
         let mut newest = HashMap::new();
         let mut result = Vec::with_capacity(ids.len());
         for &id in ids {
-            let Some(&override_id) = overrides.get(&id) else {
+            let Some(&manual) = overrides.get(&id) else {
                 continue;
             };
-            if let Some(item_id) = override_id
-                && manual
-                    .query_row([id, item_id], |row| row.get::<_, bool>(0))
-                    .map_err(db_error)?
-            {
-                result.push(TagCover {
-                    tag_id: id,
-                    item_id: Some(item_id),
-                    manual: true,
-                });
-                continue;
-            }
-            Self::resolve_subtree_cover(id, &children, &mut direct, &mut newest)?;
+            let item_id = manual.or_else(|| {
+                Self::resolve_subtree_cover(id, &children, &direct, &mut newest);
+                newest[&id].map(|candidate| candidate.item_id)
+            });
             result.push(TagCover {
                 tag_id: id,
-                item_id: newest[&id].map(|candidate| candidate.item_id),
-                manual: false,
+                item_id,
+                manual: manual.is_some(),
             });
         }
         Ok(result)
@@ -319,12 +347,9 @@ impl TagService {
     fn resolve_subtree_cover(
         root: i64,
         children: &HashMap<i64, Vec<i64>>,
-        direct: &mut Statement<'_>,
+        direct: &HashMap<i64, CoverCandidate>,
         newest: &mut HashMap<i64, Option<CoverCandidate>>,
-    ) -> Result<(), KError> {
-        if newest.contains_key(&root) {
-            return Ok(());
-        }
+    ) {
         let mut stack = vec![(root, false)];
         while let Some((id, children_visited)) = stack.pop() {
             let child_ids = children.get(&id).map(Vec::as_slice).unwrap_or_default();
@@ -337,19 +362,9 @@ impl TagService {
                 }
                 continue;
             }
-            let candidate = direct
-                .query_row([id], |row| {
-                    Ok(CoverCandidate {
-                        created_at: row.get(0)?,
-                        item_id: row.get(1)?,
-                    })
-                })
-                .optional()
-                .map_err(db_error)?;
             let descendant = child_ids.iter().filter_map(|child| newest[child]).max();
-            newest.insert(id, candidate.max(descendant));
+            newest.insert(id, direct.get(&id).copied().max(descendant));
         }
-        Ok(())
     }
 
     pub fn set_cover(&self, tag_id: i64, item_id: Option<i64>) -> Result<(), KError> {
@@ -381,9 +396,7 @@ impl TagService {
     ) -> Result<T, KError> {
         let mut cache = self.tree_cache.write().map_err(db_error)?;
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let result = action(&tx)?;
         tx.commit().map_err(db_error)?;
         *cache = None;
@@ -812,6 +825,45 @@ mod tests {
                 (leaf, Some(leaf_manual), true)
             ]
         );
+    }
+
+    #[test]
+    fn cover_queries_are_constant_for_many_descendants() {
+        use rusqlite::trace::{TraceEvent, TraceEventCodes};
+        thread_local! { static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+        let db = TestDatabase::new();
+        let pool = crate::db::DbPool::builder()
+            .max_size(1)
+            .build(crate::db::SqliteManager::new(
+                db.config().storage_root().join("database.db"),
+            ))
+            .unwrap();
+        let conn = pool.get().unwrap();
+        conn.execute_batch(
+            "WITH RECURSIVE t(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM t WHERE n<1100)
+            INSERT INTO tags(id,name,creator,is_delete,parent_id,created_at,updated_at)
+            SELECT n,'tag'||n,1,0,CASE WHEN n>1 THEN 1 END,1,1 FROM t;",
+        )
+        .unwrap();
+        let photo = db.insert_item("leaf", crate::common::file_type::FileType::PNG);
+        db.bind_tag(photo, 1100);
+        conn.trace_v2(
+            TraceEventCodes::SQLITE_TRACE_PROFILE,
+            Some(|event| {
+                if let TraceEvent::Profile(stmt, _) = event
+                    && stmt.sql().starts_with("SELECT ")
+                    && stmt.sql() != "SELECT 1"
+                {
+                    READS.set(READS.get() + 1);
+                }
+            }),
+        );
+        drop(conn);
+        let service = TagService::new(pool);
+        let result = service.covers(&[1, 1100, 1]).unwrap();
+        assert_eq!(result.len(), 3);
+        assert!(result.iter().all(|c| c.item_id == Some(photo)));
+        assert_eq!(READS.get(), 2);
     }
 
     fn edit_definition(

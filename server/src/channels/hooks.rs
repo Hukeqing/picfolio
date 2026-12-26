@@ -4,7 +4,7 @@ use super::{
     distribution::*,
 };
 use crate::events::{Consumer, Event};
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Cursor {
     after: i64,
     current: i64,
@@ -71,20 +71,21 @@ impl ChannelService {
                 .collect(),
             _ => return Ok(HookResult::Skipped("wrong_event")),
         };
-        let mut cursor: Cursor = ctx.load()?;
-        let done = ctx.transaction(|tx| {
-            for _ in 0..32 {
+        let initial: Cursor = ctx.load()?;
+        let mut done = false;
+        ctx.plan_transaction(|tx, limit| {
+            let mut cursor = initial.clone();
+            let mut exhausted = false;
+            let mut planned = Vec::new();
+            for _ in 0..limit {
                 if cursor.current == 0 {
                     let next: Option<i64> = tx.query_row(
                         "SELECT id FROM channel_subscriptions WHERE id>?1 AND enabled=1 AND deleted_at IS NULL ORDER BY id LIMIT 1",
                         [cursor.after], |row| row.get(0),
                     ).optional().map_err(err)?;
                     let Some(id) = next else {
-                        ctx.save(tx, serde_json::to_value(&cursor)?, json!({
-                            "created": cursor.created, "checked": cursor.checked,
-                            "render_failed": cursor.render_failed
-                        }))?;
-                        return Ok(true);
+                        exhausted = true;
+                        break;
                     };
                     cursor.current = id;
                     cursor.item_index = 0;
@@ -153,7 +154,13 @@ impl ChannelService {
                     expires_at: None,
                     retain: true,
                 };
-                if self.events.enqueue_tx(tx, e.operation_id, sub.creator_id,
+                planned.push((sub.creator_id, request, options));
+            }
+            Ok((cursor, planned, exhausted))
+        }, |tx, (mut cursor, planned, exhausted)| {
+            done = exhausted;
+            for (creator, request, options) in planned {
+                if self.events.enqueue_tx(tx, e.operation_id, creator,
                     EventPayload::ChannelSendRequested(request), options)?.is_some() {
                     cursor.created += 1;
                 }
@@ -162,7 +169,7 @@ impl ChannelService {
                 "created": cursor.created, "checked": cursor.checked,
                 "render_failed": cursor.render_failed
             }))?;
-            Ok(false)
+            Ok(())
         })?;
         Ok(if done {
             HookResult::Succeeded

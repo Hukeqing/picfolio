@@ -1,4 +1,5 @@
 use super::item_service::ItemService;
+use crate::events::EventPublisher;
 use crate::{common::response::KError, db::DbPool};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
@@ -62,6 +63,7 @@ pub struct Decision {
 }
 #[derive(Clone)]
 pub struct Similarity {
+    events: EventPublisher,
     db: DbPool,
     cache: Arc<Mutex<Cache>>,
 }
@@ -203,8 +205,14 @@ impl Similarity {
         Self {
             db,
             cache: Default::default(),
+            events: EventPublisher::default(),
         }
     }
+    pub fn with_events(mut self, events: EventPublisher) -> Self {
+        self.events = events;
+        self
+    }
+
     fn sets(
         &self,
         c: &Connection,
@@ -307,6 +315,9 @@ impl Similarity {
         if ids.len() < 2 || ids.len() != d.ids.len() {
             return Err(stale());
         }
+        // Older clients send "keep". New clients must never fall back to
+        // deletion-only behavior when talking to an older server.
+        let merge_set = matches!(d.action.as_str(), "merge_set" | "keep");
         match d.action.as_str() {
             "restore" | "ignore_pair" if ids.len() == 2 => {
                 let a = *ids.first().unwrap();
@@ -330,19 +341,15 @@ impl Similarity {
                     }
                 }
             }
-            "ignore" | "keep" => {
+            "ignore" | "keep" | "merge_set" => {
                 let sets = self.sets(&tx, d.revision, min, false)?;
                 if !sets.iter().any(|g| g.members.iter().eq(ids.iter())) {
                     return Err(stale());
                 }
-                if d.action == "keep" {
+                if merge_set {
                     let keep = d.keep.filter(|id| ids.contains(id)).ok_or_else(stale)?;
-                    for id in ids {
-                        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM items WHERE id=? AND deleted_at IS NULL AND diff_cover_id IS NULL)",[id],|r|r.get::<_,bool>(0))?{return Err(stale())}
-                        if id != keep {
-                            ItemService::soft_delete_item_tx(&tx, id, Some(actor))?;
-                        }
-                    }
+                    check_targets(&tx, d.revision, &d.ids)?;
+                    ItemService::merge_images_tx(&tx, keep, &ids, actor, &self.events)?;
                 } else {
                     // All active edges incident to a component end within that component.
                     tx.execute("UPDATE item_similarity_pairs SET ignored_at=unixepoch(),ignored_by=?1 WHERE (item_id_a,item_id_b) IN (
@@ -355,6 +362,9 @@ AND a.id IN (SELECT value FROM json_each(?4)))",params![actor,VERSION,min,serde_
         }
         bump(&tx)?;
         tx.commit()?;
+        if merge_set {
+            self.events.wake();
+        }
         Ok(())
     }
 }
@@ -525,6 +535,47 @@ mod tests {
             0
         );
     }
+    #[test]
+    fn keep_merges_links_and_tags_and_rolls_back_on_failure() {
+        let (db, s, items, ids) = fixture();
+        let shared = db.insert_tag("shared");
+        let extra = db.insert_tag("extra");
+        db.bind_tag(ids[0], shared);
+        db.bind_tag(ids[1], shared);
+        db.bind_tag(ids[2], extra);
+        let conn = db.pool.get().unwrap();
+        for (id, url) in ids.iter().zip(["a", "b", "a"]) {
+            conn.execute(
+                "UPDATE items SET source_url=? WHERE id=?",
+                params![
+                    json!([{"url":format!("https://example.org/{url}")}]).to_string(),
+                    id
+                ],
+            )
+            .unwrap();
+        }
+        let before = revision(&conn).unwrap();
+        conn.execute_batch("CREATE TRIGGER fail_keep BEFORE UPDATE OF source_url ON items BEGIN SELECT RAISE(ABORT, 'rollback'); END;").unwrap();
+        let targets = [ids[1], ids[0], ids[2]];
+        assert!(decide(&s, "merge_set", &targets).is_err());
+        assert_eq!(revision(&conn).unwrap(), before);
+        assert_eq!(db.item_tag_ids(ids[1]), vec![shared]);
+        assert!(ids.iter().all(|id| items.get_item_by_id(*id).is_ok()));
+        conn.execute_batch("DROP TRIGGER fail_keep").unwrap();
+        decide(&s, "merge_set", &targets).unwrap();
+        assert_eq!(db.item_tag_ids(ids[1]), vec![shared, extra]);
+        let kept = items.get_item_by_id(ids[1]).unwrap();
+        assert_eq!(
+            kept.source_url
+                .iter()
+                .map(|u| u.url.as_str())
+                .collect::<Vec<_>>(),
+            vec!["https://example.org/b", "https://example.org/a"]
+        );
+        assert!(items.get_item_by_id(ids[0]).is_err());
+        assert!(items.get_item_by_id(ids[2]).is_err());
+    }
+
     #[test]
     fn keep_checks_scope_and_revision() {
         let (db, s, _items, ids) = fixture();
