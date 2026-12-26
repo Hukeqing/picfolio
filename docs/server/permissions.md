@@ -36,7 +36,7 @@
 | 接口 | 功能 | ADMIN | MANAGER | USER | VISITOR | UNKNOWN | 匿名 | 说明 |
 | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
 | `GET /api/item/similar` | 相似集合和单图直接匹配 | ✓ | ✓ | ✓ | ✓ | — | — | 顶级导航 /similar、右键查找相似图片。仅未分组 JPEG、PNG、WebP、PSD，可查看忽略记录和缩略图等待、失败数量。 |
-| `PUT /api/item/similar` | 整理相似图片 | ✓ | ✓ | — | — | — | — | manage_similarity。全库忽略、恢复、批量移入差分组或普通图集合只保留一张。 |
+| `PUT /api/item/similar` | 整理相似图片 | ✓ | ✓ | — | — | — | — | manage_similarity。全库忽略、恢复、批量移入差分组或合并整组普通图（汇总标签和来源链接）。 |
 | `GET /api/item/list` | 浏览和筛选图片库 | ✓ | ✓ | ✓ | ✓ | — | — | 普通媒体和差分首图；可按标签、日期和媒体类型筛选。 |
 | `GET /api/item/{id}` | 查询媒体及差分成员 | ✓ | ✓ | ✓ | ✓ | — | — | 活动条目。 |
 | `GET /api/item/detail/{id}` | 预览媒体 | ✓ | ✓ | ✓ | ✓ | — | — | 活动条目；特定格式使用预览文件。 |

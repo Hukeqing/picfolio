@@ -19,21 +19,38 @@ type Props = {
 }
 
 export default function IntakeMediaPreview({ motionOrigin, intake, currentIndex, selected, disabled, onNavigate, onToggle, onClose }: Props) {
+  return <MediaPreview motionOrigin={motionOrigin} currentIndex={currentIndex} selected={selected} disabled={disabled}
+    onNavigate={onNavigate} onClose={onClose} onToggle={onToggle} selectionLabel="导入"
+    canSelect={intake.status === 'staged' && !intake.review_decision}
+    images={intake.media.map(media => ({
+      id: media.media_index,
+      number: media.media_index + 1,
+      src: media.staging_path ? `/api/intakes/${intake.id}/media/${media.media_index}/preview` : undefined,
+    }))} />
+}
+
+type MediaPreviewProps = Omit<Props, 'intake'> & {
+  images: { id: number; number: number; src?: string; thumbnail?: string }[]
+  selectionLabel: string
+  canSelect: boolean
+}
+
+export function MediaPreview({ motionOrigin, images, currentIndex, selected, disabled, onNavigate, onToggle,
+  onClose, selectionLabel, canSelect }: MediaPreviewProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const activeThumbnailRef = useRef<HTMLButtonElement>(null)
   const lastIndex = useRef(currentIndex)
   if (currentIndex !== null) lastIndex.current = currentIndex
-  const position = intake.media.findIndex((media) => media.media_index === lastIndex.current)
-  const current = intake.media[position]
-  const canSelect = intake.status === 'staged' && !intake.review_decision
+  const position = images.findIndex((media) => media.id === lastIndex.current)
+  const current = images[position]
 
   useEffect(() => {
     if (currentIndex !== null) activeThumbnailRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [currentIndex])
 
   const move = (direction: number) => {
-    const next = intake.media[position + direction]
-    if (next) onNavigate(next.media_index)
+    const next = images[position + direction]
+    if (next) onNavigate(next.id)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -54,34 +71,33 @@ export default function IntakeMediaPreview({ motionOrigin, intake, currentIndex,
 
   if (!current) return null
 
-  const mediaSrc = `/api/intakes/${intake.id}/media/${current.media_index}/preview`
   return <div className="home__intake-preview" ref={rootRef} onKeyDown={handleKeyDown}>
-    <Dialog motionOrigin={motionOrigin} open={currentIndex !== null} title={`图片预览 · ${position + 1} / ${intake.media.length}`} size="lg" onClose={onClose}
+    <Dialog motionOrigin={motionOrigin} open={currentIndex !== null} title={`图片预览 · ${position + 1} / ${images.length}`} size="lg" onClose={onClose}
       footer={<footer className="k-dialog__footer home__intake-preview-footer">
-        <span className="home__intake-preview-count" aria-live="polite">已选 {selected.length} / {intake.media.length} 张</span>
+        <span className="home__intake-preview-count" aria-live="polite">已选 {selected.length} / {images.length} 张</span>
         <Button className="home__intake-preview-close" variant="neutral" onClick={onClose}>关闭</Button>
       </footer>}>
       <div className="home__intake-preview-layout">
         <div className="home__intake-preview-image">
-          {current.staging_path ? <ImageViewer key={`${intake.id}:${current.media_index}`}
-            src={mediaSrc} previewSrc={mediaSrc} alt={`第 ${current.media_index + 1} 张大图`} />
+          {current.src ? <ImageViewer key={current.src}
+            src={current.src} previewSrc={current.thumbnail ?? current.src} alt={`第 ${current.number} 张大图`} />
             : <p>这张图片尚无预览</p>}
         </div>
-        <div className="home__intake-preview-rail" role="group" aria-label="预览及选择导入图片">
-          {intake.media.map((media) => <div key={media.media_index}
+        <div className="home__intake-preview-rail" role="group" aria-label={selectionLabel === '导入' ? '预览及选择导入图片' : '预览及选择图片'}>
+          {images.map((media) => <div key={media.id}
             className={`home__intake-preview-row${canSelect ? '' : ' is-readonly'}`}>
             {canSelect ? <Checkbox className="home__intake-preview-selection"
-              checked={selected.includes(media.media_index)} disabled={disabled}
-              aria-label={`导入第 ${media.media_index + 1} 张图片`} onChange={() => onToggle(media.media_index)} /> : null}
+              checked={selected.includes(media.id)} disabled={disabled}
+              aria-label={`${selectionLabel}第 ${media.number} 张图片`} onChange={() => onToggle(media.id)} /> : null}
             <button type="button"
-            ref={media.media_index === current.media_index ? activeThumbnailRef : undefined}
-            className={`home__intake-preview-thumbnail ${media.media_index === current.media_index ? 'is-current' : ''}`}
-            aria-label={`查看第 ${media.media_index + 1} 张${selected.includes(media.media_index) ? '，已选择' : '，未选择'}`}
-            aria-current={media.media_index === current.media_index ? 'true' : undefined}
-            onClick={() => onNavigate(media.media_index)}>
-            {media.staging_path ? <img src={`/api/intakes/${intake.id}/media/${media.media_index}/preview`} alt="" loading="lazy" /> : <span>暂无预览</span>}
-            <span className="home__intake-preview-thumbnail-number">{media.media_index + 1}</span>
-            {!canSelect && selected.includes(media.media_index) ? <span className="home__intake-preview-thumbnail-selected" aria-hidden="true">✓</span> : null}
+            ref={media.id === current.id ? activeThumbnailRef : undefined}
+            className={`home__intake-preview-thumbnail ${media.id === current.id ? 'is-current' : ''}`}
+            aria-label={`查看第 ${media.number} 张${selected.includes(media.id) ? '，已选择' : '，未选择'}`}
+            aria-current={media.id === current.id ? 'true' : undefined}
+            onClick={() => onNavigate(media.id)}>
+            {media.src ? <img src={media.thumbnail ?? media.src} alt="" loading="lazy" /> : <span>暂无预览</span>}
+            <span className="home__intake-preview-thumbnail-number">{media.number}</span>
+            {!canSelect && selected.includes(media.id) ? <span className="home__intake-preview-thumbnail-selected" aria-hidden="true">✓</span> : null}
           </button>
           </div>)}
         </div>

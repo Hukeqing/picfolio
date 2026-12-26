@@ -44,6 +44,7 @@ import {
   isImageItem,
   canFindSimilar,
   removesSimilarityReference,
+  similarityDiffSelection,
   mergeSourceUrls,
   normalizeDateParam,
   normalizeSourceUrls,
@@ -260,6 +261,18 @@ test('import result links navigate internally and preserve native browser link a
   }
   deepEqual(navigated, ['/pictures/42'])
   equal(prevented, 1)
+})
+
+test('similarity single selection chooses the cover of the whole set, multi-selection limits membership', () => {
+  const items = [8, 2, 5].map(id => ({ id, cover: null as number | null }))
+  const single = similarityDiffSelection(items, [items[0]])
+  equal(single?.primary, 8)
+  equal(single?.members.length, 3)
+  const subset = similarityDiffSelection(items, [items[0], items[2]])
+  equal(subset?.primary, 5)
+  equal(subset?.members.map(item => item.id).join(','), '8,5')
+  equal(similarityDiffSelection(items, []), null)
+  equal(similarityDiffSelection([items[0], { id: 3, cover: 3 }], [items[0]]), null)
 })
 
 test('similarity menu matches supported ungrouped file types', () => {

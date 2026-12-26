@@ -1,3 +1,4 @@
+import Loading from '../../../component/loading'
 import Button from '../../../component/button'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { useContextMenu } from '../../../component/context-menu'
@@ -88,7 +89,6 @@ const PictureDetailTags = ({ canAdd, tags, loading, error, deletingTagIds, onAdd
         {canAdd ? (
           <Button
             variant="neutral"
-            className="home__detail-compact-btn"
             onClick={(event) => {
               event.stopPropagation()
               onAdd()
@@ -100,7 +100,7 @@ const PictureDetailTags = ({ canAdd, tags, loading, error, deletingTagIds, onAdd
       </div>
       <div className="home__detail-tags">
         {loading
-          ? <span className="home__detail-empty">Loading...</span>
+          ? <Loading variant="inline" message="正在加载标签" />
           : error
             ? <span className="home__detail-error">{error}</span>
             : tags.length

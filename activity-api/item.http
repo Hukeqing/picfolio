@@ -412,11 +412,11 @@ Content-Type: application/json
 
 {"action":"assign","ids":[41,42,43],"keep":41,"minimum":70,"revision":12}
 
-### 仅普通图完整集合，保留 41，其余移入回收站
+### 合并完整普通图集合，标签和来源链接去重汇入 41，其余移入回收站
 PUT {{baseUrl}}/api/item/similar
 Content-Type: application/json
 
-{"action":"keep","ids":[41,42,43],"keep":41,"minimum":70,"revision":12}
+{"action":"merge_set","ids":[41,42,43],"keep":41,"minimum":70,"revision":12}
 
 ### 相似页合并，使用查询结果的 revision
 PUT {{baseUrl}}/api/item/merge?similarity_revision=12

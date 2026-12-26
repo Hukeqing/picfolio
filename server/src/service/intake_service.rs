@@ -4,7 +4,7 @@ use crate::service::item_service::ItemService;
 use chrono::Utc;
 #[cfg(test)]
 use rusqlite::params_from_iter;
-use rusqlite::{OptionalExtension, Row, TransactionBehavior, params, types::Type};
+use rusqlite::{OptionalExtension, Row, params, types::Type};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -335,9 +335,7 @@ impl IntakeService {
         credential_id: &str,
     ) -> Result<Vec<ManualIntakeOutcome>, KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let pixiv_metadata = if sources.iter().any(|source| {
             source
                 .as_ref()
@@ -561,9 +559,7 @@ impl IntakeService {
         excluded_ids: &[i64],
     ) -> Result<Option<IntakeRecord>, KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let now = Utc::now().timestamp();
         let placeholders = (2..excluded_ids.len() + 2)
             .map(|index| format!("?{index}"))
@@ -590,9 +586,7 @@ impl IntakeService {
 
     pub fn claim_id_if_due(&self, id: i64) -> Result<Option<IntakeRecord>, KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let now = Utc::now().timestamp();
         let candidate = tx.query_row(
             &format!("{SELECT_INTAKE} WHERE id = ?1 AND status IN ('queued', 'retrying', 'approved') AND (next_retry_at IS NULL OR next_retry_at <= ?2)"),
@@ -667,9 +661,7 @@ impl IntakeService {
             return Err(KError::BadRequest("Invalid source media list".into()));
         }
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         if let Some(g) = guard {
             g.check(&tx, id)?;
         }
@@ -732,9 +724,7 @@ impl IntakeService {
         guard: Option<&IntakeGuard>,
     ) -> Result<(), KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         if let Some(g) = guard {
             g.check(&tx, id)?;
         }
@@ -803,9 +793,7 @@ impl IntakeService {
         guard: Option<&IntakeGuard>,
     ) -> Result<(), KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         if let Some(g) = guard {
             g.check(&tx, id)?;
         }
@@ -921,9 +909,7 @@ impl IntakeService {
         }
         if changed {
             let mut conn = self.db.get().map_err(db_error)?;
-            let tx = conn
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(db_error)?;
+            let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
             let now = Utc::now().timestamp();
             let updated = tx.execute("UPDATE intakes SET media_json = ?1, status = 'retrying', next_retry_at = ?2, state_version = state_version + 1, updated_at = ?2 WHERE id = ?3 AND state_version = ?4",
                 params![serde_json::to_string(&record.media)?, now, id, record.state_version]).map_err(db_error)?;
@@ -944,9 +930,7 @@ impl IntakeService {
         restore_hidden: bool,
     ) -> Result<IntakeRecord, KError> {
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let mut record = tx
             .query_row(
                 &format!("{SELECT_INTAKE} WHERE id = ?1 AND owner_user_id = ?2 AND (history_hidden_at IS NOT NULL) = ?3"),
@@ -1119,9 +1103,7 @@ impl IntakeService {
             ));
         }
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let mut record = tx
             .query_row(
                 &format!("{SELECT_INTAKE} WHERE id = ?1 AND owner_user_id = ?2"),
@@ -1231,9 +1213,7 @@ impl IntakeService {
         // Hash outside the write transaction, then guard against concurrent review or hiding.
         let requeue = rejected && !staging_complete(&record, cache_dir);
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         let status = if requeue { "queued" } else { "staged" };
         if requeue {
             record.media.clear();
@@ -1353,9 +1333,7 @@ impl IntakeService {
             ..Default::default()
         };
         let mut conn = self.db.get().map_err(db_error)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(db_error)?;
+        let tx = crate::db::timing::immediate(&mut conn).map_err(db_error)?;
         for (id, status) in targets {
             let changed = tx.execute("UPDATE intakes SET history_hidden_at = ?1, updated_at = ?1 WHERE id = ?2 AND owner_user_id = ?3 AND history_hidden_at IS NULL AND status = ?4 AND status IN ('imported', 'rejected', 'failed')", params![Utc::now().timestamp(), id, owner, status]).map_err(db_error)?;
             if changed == 1 {

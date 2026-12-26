@@ -18,7 +18,7 @@ const PictureDetailSources = ({ item, canEdit, onEdit }: Props) => {
           <h4 className="home__detail-section-title">来源链接</h4>
           {urls.length ? <span className="home__detail-section-count">{urls.length}</span> : null}
         </div>
-        {canEdit ? <Button variant="neutral" className="home__detail-compact-btn" onClick={onEdit}>编辑</Button> : null}
+        {canEdit ? <Button variant="neutral" onClick={onEdit}>编辑</Button> : null}
       </div>
       <div className="home__detail-source-list">
         {urls.length

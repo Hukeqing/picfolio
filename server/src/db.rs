@@ -4,6 +4,7 @@ mod following_migration;
 mod job_execution_migration;
 #[path = "db_migrations/subscriptions.rs"]
 mod subscription_migration;
+pub mod timing;
 use r2d2::{ManageConnection, Pool};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::path::Path;
@@ -217,6 +218,7 @@ impl ManageConnection for SqliteManager {
     fn connect(&self) -> Result<Connection> {
         let conn = Connection::open(&self.path)?;
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
+        timing::install(&conn);
         Ok(conn)
     }
 

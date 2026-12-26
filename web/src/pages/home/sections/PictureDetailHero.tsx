@@ -34,10 +34,9 @@ const PictureDetailHero = ({ item, canEdit, editing, nameDraft, nameError, savin
       ) : (
         <div className="home__detail-hero-row">
           <div>
-            <span className="home__detail-eyebrow">图片档案</span>
             <h3 className="home__detail-heading">{item.name}</h3>
           </div>
-          {canEdit ? <Button variant="neutral" className="home__detail-compact-btn" onClick={onStartEdit}>重命名</Button> : null}
+          {canEdit ? <Button variant="neutral" onClick={onStartEdit}>重命名</Button> : null}
         </div>
       )}
       <p className="home__detail-subtitle">

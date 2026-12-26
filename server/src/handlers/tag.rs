@@ -96,7 +96,10 @@ pub async fn list_tag_covers(
     if current.0.role < UserRole::VISITOR {
         return Err(KError::Forbidden);
     }
-    Success::json(service.covers(&form.tag_ids)?)
+    let covers = web::block(move || service.covers(&form.tag_ids))
+        .await
+        .map_err(|e| KError::InternalServerError(e.to_string()))??;
+    Success::json(covers)
 }
 pub async fn set_tag_cover(
     service: web::Data<TagService>,

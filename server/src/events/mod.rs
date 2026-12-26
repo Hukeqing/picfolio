@@ -3,7 +3,7 @@ use crate::common::{env::EventConfig, response::KError};
 use crate::db::DbPool;
 use crate::service::job_service::JobService;
 use crate::worker::{JobContext, JobHandler, JobStep};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 #[cfg(test)]
@@ -346,15 +346,63 @@ impl EventContext {
         f: impl FnOnce(&Connection) -> Result<T, KError>,
     ) -> Result<T, KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         self.check(&tx)?;
         let value = f(&tx)?;
         tx.commit().map_err(error)?;
         self.publisher.wake();
         Ok(value)
     }
+    /// Rebuild from the original cursor on every conflict. Only the last,
+    /// single-step attempt takes the writer lock before preparation.
+    pub(crate) fn plan_transaction<P>(
+        &self,
+        prepare: impl Fn(&Connection, usize) -> Result<P, KError>,
+        mut apply: impl FnMut(&Connection, P) -> Result<(), KError>,
+    ) -> Result<(), KError> {
+        for limit in [8, 2] {
+            if self.try_plan(|tx| prepare(tx, limit), &mut apply)? {
+                return Ok(());
+            }
+        }
+        log::warn!(
+            "event_plan_conflict event_id={} attempts=2 fallback_steps=1",
+            self.event_id
+        );
+        self.transaction(|tx| apply(tx, prepare(tx, 1)?))
+    }
+
+    /// Prepare on a read snapshot, then atomically persist the plan and cursor.
+    /// The prepare callback must have no side effects: another writer can make
+    /// this snapshot obsolete, in which case the consumer resumes unchanged.
+    fn try_plan<P>(
+        &self,
+        prepare: impl FnOnce(&Connection) -> Result<P, KError>,
+        apply: impl FnOnce(&Connection, P) -> Result<(), KError>,
+    ) -> Result<bool, KError> {
+        let mut c = self.db.get().map_err(error)?;
+        let tx = c.transaction().map_err(error)?;
+        self.check(&tx)?;
+        let plan = prepare(&tx)?;
+        // Upgrade the SAME snapshot. A separate BEGIN IMMEDIATE would allow
+        // stale permissions, changed tags or a deleted item to slip through.
+        match tx.execute(
+            "UPDATE internal_events SET updated_at=?1 WHERE id=?2 AND status='processing' AND lease_id=?3 AND version=?4",
+            params![now_ms(), self.event_id, self.lease, self.version],
+        ) {
+            Ok(1) => {}
+            Ok(_) => return Err(KError::Conflict("Event execution changed".into())),
+            Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => return Ok(false),
+            Err(e) => return Err(error(e)),
+        }
+        let tx = crate::db::timing::WriteTx::acquired(tx);
+        self.check(&tx)?;
+        apply(&tx, plan)?;
+        tx.commit().map_err(error)?;
+        self.publisher.wake();
+        Ok(true)
+    }
+
     pub fn check(&self, c: &Connection) -> Result<(), KError> {
         EventDispatcher::fenced(c, &self.lease)?;
         let valid:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM internal_events WHERE id=?1 AND status='processing' AND lease_id=?2 AND version=?3)",params![self.event_id,self.lease,self.version],|r|r.get(0)).map_err(error)?;
@@ -416,9 +464,7 @@ pub struct EventDispatcher {
 impl EventDispatcher {
     pub fn ensure_job(&self) -> Result<(), KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         schedule_dispatch_tx(&tx, chrono::Utc::now().timestamp())?;
         tx.execute("UPDATE jobs SET status='queued',retry_count=0,error=NULL,worker_id=NULL,heartbeat_at=NULL,scheduled_at=?1,finished_at=NULL WHERE id=?2 AND status IN ('failed','succeeded','cancelled')",params![chrono::Utc::now().timestamp(),JOB_ID]).map_err(error)?;
         tx.commit().map_err(error)?;
@@ -435,18 +481,14 @@ impl EventDispatcher {
     }
     fn recover(&self, lease: &str) -> Result<(), KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         Self::fenced(&tx, lease)?;
         tx.execute("UPDATE internal_events SET status='retrying',lease_id=NULL,version=version+1,updated_at=?1 WHERE status='processing' AND (lease_id IS NULL OR lease_id!=?2)",params![now_ms(),lease]).map_err(error)?;
         tx.commit().map_err(error)
     }
     fn claim(&self, lease: &str) -> Result<Option<StoredEvent>, KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         Self::fenced(&tx, lease)?;
         let raw=tx.query_row("SELECT id,operation_id,actor_id,occurred_at,kind,payload_json,schema_version,max_retries,consumers_json,expires_at,version FROM internal_events WHERE status IN ('pending','retrying','waiting') AND next_attempt_at<=?1 ORDER BY next_attempt_at,id LIMIT 1",[now_ms()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i32>(2)?,r.get::<_,i64>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,i64>(6)?,r.get::<_,u32>(7)?,r.get::<_,String>(8)?,r.get::<_,Option<i64>>(9)?,r.get::<_,i64>(10)?))).optional().map_err(error)?;
         let Some((
@@ -491,9 +533,7 @@ impl EventDispatcher {
     }
     fn save_progress(&self, e: &StoredEvent, lease: &str) -> Result<(), KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         Self::fenced(&tx, lease)?;
         let json = serde_json::to_string(&e.consumers)?;
         if json.len() > 32768 {
@@ -553,9 +593,7 @@ impl EventDispatcher {
             "skipped"
         };
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
         Self::fenced(&tx, lease)?;
         let n=tx.execute("UPDATE internal_events SET status=?1,next_attempt_at=?2,finished_at=?3,lease_id=NULL WHERE id=?4 AND lease_id=?5 AND version=?6 AND status='processing'",params![status,next,if active.is_empty(){Some(now_ms())}else{None},e.id,lease,e.execution_version]).map_err(error)?;
         if n != 1 {
@@ -703,13 +741,47 @@ impl EventDispatcher {
     }
     fn clean(&self, lease: &str) -> Result<(), KError> {
         let mut c = self.db.get().map_err(error)?;
-        let tx = c
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(error)?;
-        Self::fenced(&tx, lease)?;
+        // Locate retention candidates without reserving the sole writer. Recheck
+        // eligibility in the fenced write transaction, limited to these IDs.
+        const EXPIRED: &str = "retain=0 AND status IN ('succeeded','skipped','failed')
+            AND finished_at < CASE WHEN status='failed' THEN ?1 ELSE ?2 END";
+        const ARCHIVE: &str = "retain=1 AND status IN ('succeeded','skipped','failed','waiting')
+            AND COALESCE(finished_at,created_at) < ?1 AND kind='channel_send_requested'
+            AND COALESCE(json_extract(payload_json,'$.ChannelSendRequested.archived'),0)=0";
         let now = now_ms();
-        tx.execute("DELETE FROM internal_events WHERE id IN (SELECT id FROM internal_events WHERE retain=0 AND status IN ('succeeded','skipped','failed') AND finished_at<CASE WHEN status='failed' THEN ?1 ELSE ?2 END ORDER BY finished_at,id LIMIT 200)",params![now-self.publisher.config.failed_retention_days as i64*86400000,now-self.publisher.config.terminal_retention_days as i64*86400000]).map_err(error)?;
-        tx.execute("UPDATE internal_events SET payload_json=json_set(payload_json,'$.ChannelSendRequested.text','','$.ChannelSendRequested.archived',json('true')),consumers_json=json_set(consumers_json,'$[0].progress.parts',COALESCE((SELECT json_group_array(json_remove(value,'$.text')) FROM json_each(consumers_json,'$[0].progress.parts')),json('[]'))) WHERE id IN (SELECT id FROM internal_events WHERE retain=1 AND status IN ('succeeded','skipped','failed','waiting') AND COALESCE(finished_at,created_at)<?1 AND kind='channel_send_requested' AND COALESCE(json_extract(payload_json,'$.ChannelSendRequested.archived'),0)=0 LIMIT 100)",[now-90*86400000_i64]).map_err(error)?;
+        let failed = now - self.publisher.config.failed_retention_days as i64 * 86400000;
+        let terminal = now - self.publisher.config.terminal_retention_days as i64 * 86400000;
+        let archive = now - 90 * 86400000_i64;
+        let expired_ids: String = c
+            .query_row(
+                &format!(
+                    "SELECT json_group_array(id) FROM (SELECT id FROM internal_events
+                WHERE finished_at < max(?1,?2) AND {EXPIRED} ORDER BY finished_at,id LIMIT 200)"
+                ),
+                [failed, terminal],
+                |r| r.get(0),
+            )
+            .map_err(error)?;
+        let archive_ids: String = c.query_row(
+            &format!("SELECT json_group_array(id) FROM (SELECT id FROM internal_events WHERE {ARCHIVE} LIMIT 100)"),
+            [archive], |r|r.get(0)).map_err(error)?;
+        if expired_ids == "[]" && archive_ids == "[]" {
+            return Ok(());
+        }
+        let tx = crate::db::timing::immediate(&mut c).map_err(error)?;
+        Self::fenced(&tx, lease)?;
+        if expired_ids != "[]" {
+            tx.execute(&format!("DELETE FROM internal_events WHERE id IN (SELECT value FROM json_each(?3)) AND {EXPIRED}"),
+                params![failed, terminal, expired_ids]).map_err(error)?;
+        }
+        if archive_ids != "[]" {
+            tx.execute(&format!("UPDATE internal_events SET
+                payload_json=json_set(payload_json,'$.ChannelSendRequested.text','','$.ChannelSendRequested.archived',json('true')),
+                consumers_json=json_set(consumers_json,'$[0].progress.parts',COALESCE(
+                    (SELECT json_group_array(json_remove(value,'$.text')) FROM json_each(consumers_json,'$[0].progress.parts')),json('[]')))
+                WHERE id IN (SELECT value FROM json_each(?2)) AND {ARCHIVE}"),
+                params![archive,archive_ids]).map_err(error)?;
+        }
         tx.commit().map_err(error)
     }
 }

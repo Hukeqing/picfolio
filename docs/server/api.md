@@ -440,7 +440,7 @@ Job 返回 `execution_config`；PUT 接受完整配置对象，包含 `batch_siz
 JSON 必填 action、ids、revision、minimum。成功返回 true，目标或版本过期返回 409。每次写入在同一事务内完成。
 
 - ignore 提交当前集合全部普通图片 ID，忽略满足当前等级的实际跨对象边。ignore_pair 和 restore 提交两个实际 Item ID，分别忽略、恢复一条边。
-- keep 仅接受完整普通图集合，keep 字段指定保留 ID。其余项移入回收站，不合并标签和来源。
+- merge_set（兼容旧客户端的 keep 操作）仅接受完整普通图集合，keep 字段指定保留 ID。校验完整集合和版本后复用图片合并事务，标签与来源链接去重汇入保留图片，其余项移入回收站。任一步失败全部回滚。
 - assign 提交一个已有首图和若干普通图，keep 字段指定该首图，整批移入。创建、合并差分组以及合并图片继续使用原接口。
 
 从相似页调用 `PUT /api/item/merge` 和 `DELETE /api/item/{id}` 时，查询参数 `similarity_revision` 传列表返回的 revision。写事务内核对版本和所有目标的分析资格，过期、已删除或已分组返回 409，整批不写入。普通图库不传该参数，沿用原行为。

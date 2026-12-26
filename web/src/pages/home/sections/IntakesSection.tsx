@@ -44,7 +44,7 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
   const [artistInput, setArtistInput] = useState('')
   const [showTools, setShowTools] = useState(false)
   const [historyFilters, setHistoryFilters] = useState({ q: '', status: '', artistId: '', artist: '', provider: '' })
-  const filterCount = [historyFilters.artist, historyFilters.status, historyFilters.provider].filter(Boolean).length
+  const filterCount = [historyFilters.artist, view === 'history' && historyFilters.status, historyFilters.provider].filter(Boolean).length
   const historySelection = useIntakeHistorySelection(view, historyFilters)
   const [bulkAction, setBulkAction] = useState<'retry' | 'hide' | null>(null)
   const [bulkResult, setBulkResult] = useState<HistoryBatchResult | null>(null)
@@ -112,7 +112,7 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
     return () => window.clearInterval(timer)
   }, [view, result.items, load])
 
-  useEffect(() => { setPage(1); setBulkResult(null) }, [view])
+  useEffect(() => { setPage(1); setBulkResult(null); setShowTools(false) }, [view])
 
   const detailSequence = useRef(0)
   useEffect(() => {
@@ -266,17 +266,11 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
 
   const isEmpty = result.items.length === 0 && !loading
 
-  const collectionTools = <>
-    <Button disabled={busy} variant="primary" onClick={manual.show}>添加链接</Button>
-    <Button disabled={busy} variant="neutral" onClick={() => onNavigate('/settings')}>管理平台连接</Button>
-    <Button disabled={busy} variant="neutral" status={loading ? 'loading' : 'normal'} onClick={() => void load()}>刷新</Button>
-  </>
-
   const detail = activeDetail ?? exitingDetail
   return <section className={`home__panel home__panel--intakes${isEmpty ? ' home__panel--list-empty' : ''}`}>
     <div className="home__intakes-dashboard">
       <PageHeaderActions>
-        {view === 'history' ? <form className="home__intake-history-search" onSubmit={(event) => {
+        {view === 'history' && <form className="home__intake-history-search" onSubmit={(event) => {
           event.preventDefault()
           setHistoryFilters((prev) => ({ ...prev, q: searchInput.trim() }))
           setPage(1)
@@ -284,30 +278,18 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
           <InputField disabled={busy} value={searchInput} onChange={(event) => setSearchInput(event.target.value)}
             ariaLabel="搜索导入历史" placeholder="搜索标题、作品 ID 或链接" />
           <Button variant="primary" disabled={busy} type="submit">搜索</Button>
-        </form> : <form className="home__intake-history-filters" onSubmit={(event) => {
-          event.preventDefault()
-          setHistoryFilters((prev) => ({ ...prev, artist: artistInput.trim() }))
-          setPage(1)
-        }}>
-          <InputField disabled={busy} value={artistInput} ariaLabel="筛选画师" placeholder="画师名称或 ID" onChange={(event) => setArtistInput(event.target.value)} />
-          <SelectField disabled={busy} leftText="平台" mode="single" value={historyFilters.provider || 'all'}
-            options={[{ key: 'all', label: '全部平台' }, ...providers.map((p) => ({ key: p.key, label: p.label }))]}
-            onChange={(value) => { setHistoryFilters((prev) => ({ ...prev, provider: value === 'all' ? '' : String(value) })); setPage(1) }} />
-          <Button variant="primary" disabled={busy} type="submit">筛选</Button>
-          <Button variant="neutral" disabled={busy} onClick={() => { setSearchInput(''); setArtistInput(''); setHistoryFilters({ q: '', status: '', artistId: '', artist: '', provider: '' }); setPage(1) }}>清空筛选</Button>
-          <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条记录`}</span>
         </form>}
-        {view === 'history' ? <>
+        <div className="home__page-primary-actions">
+          {view === 'pending' && <Button disabled={busy} variant="primary" onClick={manual.show}>添加链接</Button>}
           <Button variant="neutral" disabled={busy} aria-expanded={showTools} onClick={() => setShowTools(!showTools)}>
             筛选与更多{filterCount ? `（${filterCount}）` : ''}
           </Button>
-          <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('imported')}>清除已导入</Button>
-          <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('rejected')}>清除已拒绝</Button>
-          <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条记录`}</span>
-        </> : collectionTools}
+          <Button disabled={busy} variant="neutral" status={loading ? 'loading' : 'normal'} onClick={() => void load()}>刷新</Button>
+          <span className="home__intake-history-count" role="status">{loading ? '查询中…' : `共 ${result.total} 条`}</span>
+        </div>
       </PageHeaderActions>
       <section className={`home__intakes-block${isEmpty ? ' home__list-block--empty' : ''}`}>
-        {view === 'history' && showTools ? <div className="home__intake-bulk-bar">
+        {showTools ? <div className="home__intake-bulk-bar">
           <form className="home__intake-table-filters" onSubmit={(event) => {
             event.preventDefault()
             setHistoryFilters((prev) => ({ ...prev, artist: artistInput.trim() }))
@@ -318,13 +300,18 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
             <SelectField disabled={busy} leftText="平台" mode="single" value={historyFilters.provider || 'all'}
               options={[{ key: 'all', label: '全部平台' }, ...providers.map((p) => ({ key: p.key, label: p.label }))]}
               onChange={(value) => { setHistoryFilters((prev) => ({ ...prev, provider: value === 'all' ? '' : String(value) })); setPage(1) }} />
-            <SelectField disabled={busy} leftText="状态" mode="single" value={historyFilters.status || 'all'}
+            {view === 'history' && <SelectField disabled={busy} leftText="状态" mode="single" value={historyFilters.status || 'all'}
               options={[{ key: 'all', label: '全部状态' }, ...Object.entries(statusLabel)
                 .filter(([key]) => key !== 'before_start').map(([key, label]) => ({ key, label }))]}
-              onChange={(value) => { setHistoryFilters((prev) => ({ ...prev, status: value === 'all' ? '' : String(value) })); setPage(1) }} />
+              onChange={(value) => { setHistoryFilters((prev) => ({ ...prev, status: value === 'all' ? '' : String(value) })); setPage(1) }} />}
             <Button variant="neutral" disabled={busy} onClick={() => { setSearchInput(''); setArtistInput(''); setHistoryFilters({ q: '', status: '', artistId: '', artist: '', provider: '' }); setPage(1) }}>清空筛选</Button>
           </form>
-          {collectionTools}
+          <Button disabled={busy} variant="neutral" onClick={() => onNavigate('/settings')}>管理平台连接</Button>
+          {view === 'history' && <>
+            <Button disabled={busy} variant="primary" onClick={manual.show}>添加链接</Button>
+            <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('imported')}>清除已导入</Button>
+            <Button variant="neutral" disabled={busy} onClick={() => setDeleteTarget('rejected')}>清除已拒绝</Button>
+          </>}
         </div> : null}
         {view === 'history' && (selectedCount > 0 || historySelection.value.all) ? <div className="home__intake-bulk-bar">
           <Button variant="neutral" disabled={busy || loading || !result.total} onClick={historySelection.selectAll}>全选筛选结果（{result.total}）</Button>
@@ -371,13 +358,8 @@ export default function IntakesSection({ onNavigate, tagTree, onTagsChange, view
             </table></div>
             ) : null}
             {totalPages > 1 ? <div className="home__intake-pagination">
-              {view === 'pending' ? (
-                <Pagination page={page} totalPages={totalPages} onPageChange={setPage} label="待确认分页" />
-              ) : <>
-                <Button variant="neutral" status={page <= 1 ? 'disabled' : 'normal'} onClick={() => setPage(page - 1)}>上一页</Button>
-                <span>第 {page} / {totalPages} 页</span>
-                <Button variant="neutral" status={page >= totalPages ? 'disabled' : 'normal'} onClick={() => setPage(page + 1)}>下一页</Button>
-              </>}
+              <Pagination page={page} totalPages={totalPages} onPageChange={setPage}
+                label={view === 'pending' ? '待确认分页' : '历史分页'} />
             </div> : null}
         </>
       </section>

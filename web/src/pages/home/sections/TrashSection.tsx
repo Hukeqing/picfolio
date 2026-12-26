@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '../../../component/button'
+import { useContextMenu } from '../../../component/context-menu'
 import Dialog from '../../../component/dialog'
 import EmptyState from '../../../component/empty-state'
 import Loading from '../../../component/loading'
@@ -41,6 +42,7 @@ function TrashMedia({ item, expanded = false }: { item: ItemSummary; expanded?: 
 }
 
 export default function TrashSection({ onNavigate }: Props) {
+  const { openMenu } = useContextMenu()
   const [items, setItems] = useState<DeletedItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -135,7 +137,11 @@ export default function TrashSection({ onNavigate }: Props) {
                   {metadata ? <p title={metadata}>{metadata}</p> : null}
                   <div className="home__trash-actions">
                     <Button variant="primary" onClick={() => setPendingAction({ item, kind: 'restore' })}>恢复</Button>
-                    <Button variant="danger" onClick={() => setPendingAction({ item, kind: 'purge' })}>永久删除</Button>
+                    <Button variant="neutral" aria-label={`更多操作：${item.name}`} aria-haspopup="menu"
+                      onClick={event => openMenu(event, {
+                        anchorToTarget: true,
+                        items: [{ key: 'purge', label: '永久删除', danger: true, onClick: () => setPendingAction({ item, kind: 'purge' }) }]
+                      })}>更多</Button>
                   </div>
                 </div>
               </li>

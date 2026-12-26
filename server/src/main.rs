@@ -85,6 +85,7 @@ async fn main() -> std::io::Result<()> {
     let previous_version = db::init_db(db_path.to_str().unwrap()).expect("Database init failed");
     ::log::info!("database previous version: {:?}", previous_version);
     let db_pool = db::DbPool::builder()
+        .event_handler(Box::new(db::timing::PoolTiming))
         .max_size(32)
         .build(db::SqliteManager::new(&db_path))
         .expect("Database pool init failed");
@@ -117,7 +118,7 @@ async fn main() -> std::io::Result<()> {
     let item_tag_service = ItemTagService::new(db_pool.clone()).with_events(events.clone());
     let tag_service = TagService::new(db_pool.clone());
     let event_dispatcher = events::EventDispatcher {
-        publisher: events,
+        publisher: events.clone(),
         db: db_pool.clone(),
     };
     event_dispatcher
@@ -175,7 +176,7 @@ async fn main() -> std::io::Result<()> {
     job_worker.register(Arc::new(CrawlerJobHandler {
         crawler: crawler_service.clone(),
     }));
-    let similarity = service::similarity::Similarity::new(db_pool.clone());
+    let similarity = service::similarity::Similarity::new(db_pool.clone()).with_events(events);
     job_worker.register(Arc::new(worker::handlers::similarity::Analysis {
         db: db_pool.clone(),
         items: item_service.clone(),
