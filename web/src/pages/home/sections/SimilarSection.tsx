@@ -56,7 +56,7 @@ function Comparison({ items, close }: { items: Match[]; close: () => void }) {
 
 type Props = { onPicturesChanged: () => void; reference?: number; manage: boolean; onNavigate: (path: string) => void }
 export default function SimilarSection({ reference, manage, onNavigate, onPicturesChanged }: Props) {
-  const { filter, data, change, error, busy, submit } = useSimilarImages(reference, onNavigate)
+  const { filter, data, change, error, busy, submit, progress, retryStats } = useSimilarImages(reference, onNavigate)
   const { openMenu } = useContextMenu()
   const [showFilters, setShowFilters] = useState(false)
   const [showStats, setShowStats] = useState(false)
@@ -83,7 +83,7 @@ export default function SimilarSection({ reference, manage, onNavigate, onPictur
   }
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 20))
   const destructive = pending && ['merge_set', 'combine', 'delete'].includes(pending.action)
-  const incomplete = data && data.stats[1] < data.stats[0]
+  const incomplete = progress && progress.stats[1] < progress.stats[0]
   return <section className="similar">
     <PageHeaderActions>
       <div className="home__page-primary-actions">
@@ -211,14 +211,18 @@ export default function SimilarSection({ reference, manage, onNavigate, onPictur
       onNavigate={id => setPreview({ ...preview, id })}
       onClose={() => setPreview({ ...preview, id: null })} />}
     {showStats && data && <Dialog open title="分析进度" size="sm" onClose={() => setShowStats(false)}>
-      <ProgressBar value={data.stats[1]} max={Math.max(1, data.stats[0])} label="已分析"
-        formatValue={() => `${data.stats[1].toLocaleString()} / ${data.stats[0].toLocaleString()}`} />
-      <dl className="similar-stats">
-        <dt>等待缩略图</dt><dd>{data.waiting_snapshots} 张</dd>
-        <dt>缩略图生成失败</dt><dd>{data.failed_snapshots} 张</dd>
-        <dt>解码失败待重试</dt><dd>{data.stats[2]} 张</dd>
-      </dl>
-      {incomplete && <p>部分图片尚未完成分析，结果可能不全。</p>}
+      {progress === undefined ? <Loading variant="centered" message="正在读取分析进度" />
+        : progress === null ? <EmptyState kind="search" message="分析进度加载失败" action={<Button onClick={retryStats}>重新加载</Button>} />
+        : <>
+          <ProgressBar value={progress.stats[1]} max={Math.max(1, progress.stats[0])} label="已分析"
+            formatValue={() => `${progress.stats[1].toLocaleString()} / ${progress.stats[0].toLocaleString()}`} />
+          <dl className="similar-stats">
+            <dt>等待缩略图</dt><dd>{progress.waiting_snapshots} 张</dd>
+            <dt>缩略图生成失败</dt><dd>{progress.failed_snapshots} 张</dd>
+            <dt>解码失败待重试</dt><dd>{progress.stats[2]} 张</dd>
+          </dl>
+          {incomplete && <p>部分图片尚未完成分析，结果可能不全。</p>}
+        </>}
     </Dialog>}
     {compare && <Comparison items={compare} close={() => setCompare(undefined)} />}
     {pending && <Dialog open size="lg" title={labels[pending.action]} onClose={() => { if (!busy) setPending(undefined) }}

@@ -433,7 +433,9 @@ Job 返回 `execution_config`；PUT 接受完整配置对象，包含 `batch_siz
 
 所有查询和进度统计排除差分组首图及成员，指定已入组的 reference 返回 404。每页 20 个集合，page 从 1 开始。minimum 取 70（默认）、85、95，按最低匹配分筛选。recent=true 按最新边排序，默认按最高边分数。翻页携带首次返回的 revision，过期返回 409。reference 指定未分组的活动图片 ID 时只列直接相似对，按分数排序。ignored=true 在全库按忽略时间列出实际图片对，不受分数限制，指定 reference 时仅列当前版本达到阈值的已忽略直接命中。
 
-响应包含 revision、total、waiting_snapshots（等待缩略图数）、failed_snapshots（缩略图周期任务已放弃且分析仍在等待的数量）、stats（依次为支持类型活动数、已分析数、解码失败待重试数）和 groups。每组有 score（全库已忽略页为 0）和 items。每个对象返回 id（实际命中）、cover（首图或 null）、count（组大小，普通图为 0）、width、height、format（文件类型编码）和 bytes。分数仅用于排序，间接相连不代表任意两张都匹配。
+可选参数 `part` 默认为 `all`，返回完整响应。`part=groups` 只返回 revision、total 和 groups，跳过全库分析统计。`part=stats` 只返回 stats、waiting_snapshots 和 failed_snapshots，忽略列表筛选与分页参数。两次请求使用各自的读取快照。
+
+完整响应包含 revision、total、waiting_snapshots（等待缩略图数）、failed_snapshots（缩略图周期任务已放弃且分析仍在等待的数量）、stats（依次为支持类型活动数、已分析数、解码失败待重试数）和 groups。每组有 score（全库已忽略页为 0）和 items。每个对象返回 id（实际命中）、cover（首图或 null）、count（组大小，普通图为 0）、width、height、format（文件类型编码）和 bytes。分数仅用于排序，间接相连不代表任意两张都匹配。
 
 ### PUT /api/item/similar
 

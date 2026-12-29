@@ -384,6 +384,12 @@ Content-Type: application/json
 
 {"boundaries": [1735689600, 1735776000, 1735862400]}
 
+### 首屏只加载相似列表
+GET {{baseUrl}}/api/item/similar?part=groups&minimum=70&page=1
+
+### 单独获取分析进度
+GET {{baseUrl}}/api/item/similar?part=stats
+
 ### 未分组图片的相似集合（首图和组员均排除），翻页时增加上次返回的 revision
 # waiting_snapshots 和 failed_snapshots 分别为等待及生成失败数量
 GET {{baseUrl}}/api/item/similar?minimum=70&page=1&recent=false

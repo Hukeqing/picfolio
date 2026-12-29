@@ -32,6 +32,7 @@ import {
   formatTaskTimestamp,
   getBackgroundTaskSchedule,
   getBackgroundTaskState,
+  similarityBatchSummary,
   isBackgroundTask,
   getTaskKey
 } from '../utils'
@@ -160,6 +161,10 @@ export default function SettingsSection(props: SettingsSectionProps) {
     importCheckResult
   } = props
 
+  const backgroundDetail = taskDetail && isBackgroundTask(taskDetail)
+  const executionConfig = taskDetail && (
+    <JobExecutionConfig key={taskDetail.id} task={taskDetail} onSaved={(updated) => { setTaskDetail(updated); void fetchTasks() }} />
+  )
   const backgroundTasks = tasks.filter(isBackgroundTask)
   const oneOffTasks = tasks.filter((task) => !isBackgroundTask(task))
   const activeTaskCount = tasks.filter((task) => {
@@ -357,25 +362,14 @@ export default function SettingsSection(props: SettingsSectionProps) {
       </section>
       <Dialog
         open={taskDetail !== null}
-        title={
-          isEagleImport(taskDetail?.kind)
-            ? 'Eagle 导入任务'
-            : taskDetail?.kind === 'reimport_unsupported'
-              ? '不支持类型重导任务'
-              : taskDetail?.kind === 'crawler' ? '内容收集'
-                : taskDetail?.kind === 'generate_missing_snapshots'
-                  ? '缩略图刷新'
-                  : taskDetail?.kind === 'refresh_thumbnails'
-                    ? '重刷缩略图任务'
-                    : taskDetail?.kind === 'scan_file_index' ? '文件索引扫描' : '任务详情'
-        }
+        title={taskDetail?.kind ? formatTaskKindLabel(taskDetail.kind) : '任务详情'}
         description={
           taskDetail
             ? `任务 ID ${taskDetail.id ?? '-'} · ${isBackgroundTask(taskDetail) ? '后台周期任务' : '一次性任务'}`
             : undefined
         }
         onClose={() => setTaskDetail(null)}
-        size="lg"
+        size={backgroundDetail ? 'xl' : 'lg'}
         actions={[
           {
             key: 'close',
@@ -386,48 +380,9 @@ export default function SettingsSection(props: SettingsSectionProps) {
         ]}
       >
         {taskDetail ? (
-          <div className="home__task-detail">
-            <section className="home__task-detail-block">
-              <h3 className="home__task-detail-title">任务信息</h3>
-              <div className="home__task-detail-grid">
-                <div className="home__task-detail-item">
-                  <span>ID</span>
-                  <strong>{taskDetail.id ?? '-'}</strong>
-                </div>
-                <div className="home__task-detail-item">
-                  <span>任务类型</span>
-                  <strong>{formatTaskKindLabel(taskDetail.kind)}</strong>
-                </div>
-                <div className="home__task-detail-item">
-                  <span>当前状态</span>
-                  <strong>{isBackgroundTask(taskDetail) ? getBackgroundTaskState(taskDetail).label : formatTaskStatusLabel(taskDetail.status)}</strong>
-                </div>
-                <div className="home__task-detail-item">
-                  <span>发起方式</span>
-                  <strong>{formatTaskTriggerLabel(taskDetail.trigger_type)}</strong>
-                </div>
-                {isBackgroundTask(taskDetail) ? (
-                  <>
-                    <div className="home__task-detail-item"><span>任务类别</span><strong>后台周期任务 · 持续调度</strong></div>
-                    <div className="home__task-detail-item"><span>下次执行</span><strong>{getBackgroundTaskSchedule(taskDetail)}</strong></div>
-                    <div className="home__task-detail-item"><span>Worker 心跳</span><strong>{formatTaskTimestamp(taskDetail.heartbeat_at)}</strong></div>
-                  </>
-                ) : null}
-                <div className="home__task-detail-item">
-                  <span>创建时间</span>
-                  <strong>{formatTaskTimestamp(taskDetail.created_at)}</strong>
-                </div>
-                <div className="home__task-detail-item">
-                  <span>{isBackgroundTask(taskDetail) ? '首次启动' : '开始执行'}</span>
-                  <strong>{formatTaskTimestamp(taskDetail.started_at)}</strong>
-                </div>
-                {!isBackgroundTask(taskDetail) ? <div className="home__task-detail-item">
-                  <span>结束执行</span>
-                  <strong>{formatTaskTimestamp(taskDetail.finished_at)}</strong>
-                </div> : null}
-              </div>
-            </section>
-            <JobExecutionConfig key={taskDetail.id} task={taskDetail} onSaved={(updated) => { setTaskDetail(updated); void fetchTasks() }} />
+          <div className={backgroundDetail ? 'home__task-detail home__task-detail--background' : 'home__task-detail'}>
+            <TaskOverview task={taskDetail} />
+            {!backgroundDetail && executionConfig}
             {isEagleImport(taskDetail.kind) && importEagleTaskDetail ? (
               <>
                 <section className="home__task-detail-block">
@@ -544,6 +499,8 @@ export default function SettingsSection(props: SettingsSectionProps) {
                   )}
                 </section>
               </>
+            ) : taskDetail.kind === 'similarity' ? (
+              <SimilarityTaskDetail task={taskDetail} />
             ) : taskDetail.kind === 'crawler' ? (
               <CrawlerTaskDetail task={taskDetail}/>
             ) : taskDetail.kind === 'dispatch_events' ? (
@@ -623,6 +580,7 @@ export default function SettingsSection(props: SettingsSectionProps) {
                 <pre className="home__settings-result">{JSON.stringify(taskDetail, null, 2)}</pre>
               </section>
             )}
+            {backgroundDetail && executionConfig}
           </div>
         ) : null}
       </Dialog>
@@ -809,6 +767,47 @@ export default function SettingsSection(props: SettingsSectionProps) {
   )
 }
 
+function TaskOverview({ task }: { task: TaskInfo }) {
+  const periodic = isBackgroundTask(task)
+  const fields = [
+    ['当前状态', periodic ? getBackgroundTaskState(task).label : formatTaskStatusLabel(task.status)],
+    ...(periodic ? [
+      ['下次执行', getBackgroundTaskSchedule(task)],
+      ['最近心跳', formatTaskTimestamp(task.heartbeat_at)],
+    ] : []),
+    ['发起方式', formatTaskTriggerLabel(task.trigger_type)],
+    ['创建时间', formatTaskTimestamp(task.created_at)],
+    [periodic ? '首次启动' : '开始执行', formatTaskTimestamp(task.started_at)],
+    ...(!periodic ? [['结束执行', formatTaskTimestamp(task.finished_at)]] : []),
+  ]
+  return (
+    <section className="home__task-detail-block home__task-overview" aria-label="任务信息">
+      <div className="home__task-detail-grid">
+        {fields.map(([label, value]) => (
+          <div className="home__task-detail-item" key={label}><span>{label}</span><strong>{value}</strong></div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function SimilarityTaskDetail({ task }: { task: TaskInfo }) {
+  const batch = similarityBatchSummary(task.checkpoint)
+  return (
+    <section className="home__task-detail-block">
+      <h3 className="home__task-detail-title">最近处理批次</h3>
+      {batch ? (
+        <div className="home__task-stat-grid home__task-stat-grid--compact">
+          <div className="home__task-stat"><span>尝试分析</span><strong>{batch.count} 张</strong></div>
+          <div className="home__task-stat"><span>优先处理</span><strong>{batch.priority}</strong></div>
+        </div>
+      ) : <p className="home__settings-note">暂无图片处理记录。</p>}
+      <p className="home__settings-note">在「相似图片」页点击分析进度，可查看全库分析情况和失败数量。</p>
+      {task.error ? <div className="home__task-error-banner">{task.error}</div> : null}
+    </section>
+  )
+}
+
 function EventDispatchTaskDetail({ task }: { task: TaskInfo }) {
   const processed = task.checkpoint?.processed
   const updatedAt = task.checkpoint?.updated_at
@@ -857,9 +856,6 @@ function SnapshotRefreshTaskDetail({ task }: { task: TaskInfo }) {
           <div className={`home__task-stat ${retryingFailures.length > 0 ? 'is-warning' : 'is-success'}`}><span>待重试</span><strong>{retryingFailures.length}</strong></div>
           <div className={`home__task-stat ${abandonedFailures.length > 0 ? 'is-danger' : ''}`}><span>已放弃</span><strong>{abandonedFailures.length}</strong></div>
         </div>
-      </section>
-      <section className="home__task-detail-block">
-        <h3 className="home__task-detail-title">扫描位置</h3>
         <div className="home__task-kv">
           <div className="home__task-kv-row"><span>扫描游标</span><strong>{checkpoint.last_item_id ?? '-'}</strong></div>
         </div>

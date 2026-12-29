@@ -26,6 +26,7 @@ import {
   formatTaskKindLabel,
   formatTaskStatusLabel,
   getBackgroundTaskState,
+  similarityBatchSummary,
   getBackgroundTaskSchedule,
   isBackgroundTask,
   getCommonBatchTagIds,
@@ -604,6 +605,17 @@ test('navigation helpers preserve leaves and parse picture ids', () => {
   equal(pathToTagParentId('/tags/0'), null)
   equal(pathToTagParentId('/tags/42/11'), null)
   equal(pathToTagParentId('/tags/9007199254740992'), null)
+})
+
+test('similarity batch distinguishes missing data and both queue priorities', () => {
+  equal(similarityBatchSummary(null), null)
+  equal(similarityBatchSummary({ last_batch: '8' }), null)
+  equal(similarityBatchSummary({ last_batch: 0 }), null)
+  equal(similarityBatchSummary({ last_batch: 8 })?.priority, '未记录')
+  const batch = similarityBatchSummary({ last_batch: 3, retry_first: false })
+  equal(batch?.count, 3)
+  equal(batch?.priority, '新图片')
+  equal(similarityBatchSummary({ last_batch: 1, retry_first: true })?.priority, '待重试图片')
 })
 
 test('background task categories and scheduling do not imply finite progress', () => {

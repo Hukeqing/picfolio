@@ -44,8 +44,18 @@ pub(super) fn check_targets(
 fn stale() -> KError {
     KError::Conflict("相似集合已变化，请刷新后重新确认".into())
 }
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Part {
+    #[default]
+    All,
+    Groups,
+    Stats,
+}
 #[derive(Deserialize, Default)]
 pub struct Query {
+    #[serde(default)]
+    pub part: Part,
     pub reference: Option<i64>,
     pub ignored: Option<bool>,
     pub minimum: Option<i64>,
@@ -85,67 +95,79 @@ impl Group {
         self.recent = self.recent.max(time);
     }
 }
+// Only allocate nodes for actual matches. Dense indices keep path compression
+// and union-by-size independent of the largest item ID in the library.
+struct Node {
+    parent: usize,
+    size: usize,
+    score: i64,
+    recent: i64,
+}
 #[derive(Default)]
 struct Graph {
-    parents: HashMap<i64, i64>,
-    sizes: HashMap<i64, usize>,
-    matches: HashMap<i64, (i64, i64)>,
+    indices: HashMap<i64, usize>,
+    nodes: Vec<Node>,
 }
 impl Graph {
-    fn root(&mut self, mut id: i64) -> i64 {
-        while let Some(&parent) = self.parents.get(&id) {
-            let next = self.parents.get(&parent).copied().unwrap_or(parent);
-            self.parents.insert(id, next);
-            id = next;
+    fn root(nodes: &mut [Node], mut i: usize) -> usize {
+        while nodes[i].parent != i {
+            let parent = nodes[i].parent;
+            nodes[i].parent = nodes[parent].parent;
+            i = nodes[i].parent;
         }
-        id
+        i
     }
-    fn join(&mut self, a: i64, b: i64) {
-        let (mut x, mut y) = (self.root(a), self.root(b));
-        if x == y {
-            return;
-        }
-        if self.sizes.get(&x) < self.sizes.get(&y) {
+    fn add(&mut self, id: i64) -> usize {
+        let i = *self.indices.entry(id).or_insert_with(|| {
+            let index = self.nodes.len();
+            self.nodes.push(Node {
+                parent: index,
+                size: 1,
+                score: 0,
+                recent: 0,
+            });
+            index
+        });
+        Self::root(&mut self.nodes, i)
+    }
+    fn join(&mut self, a: i64, b: i64, score: i64, time: i64) {
+        let (mut x, mut y) = (self.add(a), self.add(b));
+        let nodes = &mut self.nodes;
+        if nodes[x].size < nodes[y].size {
             std::mem::swap(&mut x, &mut y);
         }
-        let n = self.sizes.remove(&y).unwrap_or(1);
-        *self.sizes.entry(x).or_insert(1) += n;
-        self.parents.insert(y, x);
+        if x != y {
+            nodes[y].parent = x;
+            nodes[x].size += nodes[y].size;
+        }
+        // Edges inside an existing component can still change both sort keys.
+        nodes[x].score = nodes[x].score.max(nodes[y].score).max(score);
+        nodes[x].recent = nodes[x].recent.max(nodes[y].recent).max(time);
     }
     fn groups(mut self) -> Vec<Group> {
-        let mut sets: HashMap<i64, Group> = HashMap::new();
-        for (id, (score, time)) in std::mem::take(&mut self.matches) {
-            sets.entry(self.root(id)).or_default().add(id, score, time);
+        let mut sets: HashMap<usize, Group> = HashMap::new();
+        for (id, index) in self.indices {
+            let root = Self::root(&mut self.nodes, index);
+            let node = &self.nodes[root];
+            sets.entry(root)
+                .or_default()
+                .add(id, node.score, node.recent);
         }
         sets.into_values().collect()
     }
 }
 fn aggregate(c: &Connection, min: i64) -> rusqlite::Result<Vec<Group>> {
-    let ids = c
-        .prepare("SELECT id FROM similarity_items")?
-        .query_map([], |r| r.get::<_, i64>(0))?
-        .collect::<Result<std::collections::HashSet<_>, _>>()?;
     let mut graph = Graph::default();
     let mut stmt = c.prepare(
-        "SELECT item_id_a,item_id_b,score,discovered_at FROM item_similarity_pairs
-     WHERE algorithm_version=? AND ignored_at IS NULL AND score>=?",
+        "SELECT p.item_id_a,p.item_id_b,p.score,p.discovered_at
+         FROM item_similarity_pairs p
+         JOIN similarity_items a ON a.id=p.item_id_a
+         JOIN similarity_items b ON b.id=p.item_id_b
+         WHERE p.algorithm_version=? AND p.ignored_at IS NULL AND p.score>=?",
     )?;
     let mut rows = stmt.query(params![VERSION, min])?;
     while let Some(row) = rows.next()? {
-        let (a, b, s, t) = (
-            row.get::<_, i64>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, i64>(2)?,
-            row.get::<_, i64>(3)?,
-        );
-        if !ids.contains(&a) || !ids.contains(&b) {
-            continue;
-        }
-        graph.join(a, b);
-        for id in [a, b] {
-            let e = graph.matches.entry(id).or_default();
-            *e = (e.0.max(s), e.1.max(t));
-        }
+        graph.join(row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
     }
     Ok(graph.groups())
 }
@@ -245,6 +267,9 @@ impl Similarity {
     pub fn list(&self, q: Query) -> Result<Value, KError> {
         let mut conn = self.db.get().map_err(|e| e.to_string())?;
         let c = conn.transaction()?;
+        if q.part == Part::Stats {
+            return Ok(Value::Object(Self::stats(&c)?));
+        }
         let rev = revision(&c)?;
         if q.revision.is_some_and(|r| r != rev) {
             return Err(stale());
@@ -291,6 +316,13 @@ impl Similarity {
                 json!({"score":g.score,"items":items})
             })
             .collect::<Vec<_>>();
+        let mut response = json!({"groups":result,"total":total,"revision":rev});
+        if q.part == Part::All {
+            response.as_object_mut().unwrap().extend(Self::stats(&c)?);
+        }
+        Ok(response)
+    }
+    fn stats(c: &Connection) -> Result<serde_json::Map<String, Value>, KError> {
         let (stats,waiting,failed) = c.query_row(
             "SELECT count(*),count(f.fingerprint),count(CASE WHEN f.fingerprint IS NULL AND f.attempts>0 THEN 1 END),
             count(CASE WHEN f.fingerprint IS NULL AND f.attempts=0 AND f.retry_at>0 THEN 1 END),
@@ -300,9 +332,11 @@ impl Similarity {
             [VERSION],
             |r| Ok(([r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?],r.get::<_,i64>(3)?,r.get::<_,i64>(4)?)),
         )?;
-        Ok(
-            json!({"groups":result,"total":total,"revision":rev,"stats":stats,"waiting_snapshots":waiting-failed,"failed_snapshots":failed}),
-        )
+        Ok(serde_json::Map::from_iter([
+            ("stats".into(), json!(stats)),
+            ("waiting_snapshots".into(), json!(waiting - failed)),
+            ("failed_snapshots".into(), json!(failed)),
+        ]))
     }
     pub fn decide(&self, d: Decision, actor: i32) -> Result<(), KError> {
         let mut conn = self.db.get().map_err(|e| e.to_string())?;
@@ -611,30 +645,81 @@ mod tests {
     }
 
     #[test]
+    fn split_reads_match_legacy_response_and_skip_unneeded_tables() {
+        let (db, service, _, _) = fixture();
+        let full = service.list(Query::default()).unwrap();
+        let conn = db.pool.get().unwrap();
+        conn.execute_batch("DROP TABLE item_similarity_pairs")
+            .unwrap();
+        let stats = service
+            .list(Query {
+                part: Part::Stats,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(stats["stats"], full["stats"]);
+        assert!(stats.get("groups").is_none());
+        conn.execute_batch("DROP TABLE item_fingerprints").unwrap();
+        let groups = service
+            .list(Query {
+                part: Part::Groups,
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(groups.get("stats").is_none());
+        let mut combined = groups;
+        combined
+            .as_object_mut()
+            .unwrap()
+            .extend(stats.as_object().unwrap().clone());
+        assert_eq!(combined, full);
+    }
+
+    #[test]
+    fn connected_components_keep_extremes_after_merges_and_cycles() {
+        let mut graph = Graph::default();
+        graph.join(1, 2, 70, 55);
+        graph.join(3, i64::MAX, 95, 20);
+        graph.join(3, 1, 85, 15);
+        graph.join(2, 3, 99, 10);
+        let groups = graph.groups();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].members.len(), 4);
+        assert_eq!((groups[0].score, groups[0].recent), (99, 55));
+    }
+
+    #[test]
     #[ignore = "manual synthetic scale check"]
     fn synthetic_scale() {
-        for size in [40000, 90000] {
+        for (size, paired) in [(40000, 1000), (40000, 40000), (90000, 90000)] {
             let db = TestDatabase::new();
             let conn = db.pool.get().unwrap();
             conn.execute_batch(&format!("BEGIN;
 WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<{size})
 INSERT INTO items(id,name,file_type,file_path,file_size,creator) SELECT n,'sample',2,'synthetic',1,1 FROM seq;
-INSERT INTO item_similarity_pairs SELECT i.id,i.id+d,{VERSION},91,1,NULL,NULL FROM items i CROSS JOIN (SELECT 1 d UNION ALL SELECT 2 UNION ALL SELECT 3) WHERE (i.id-1)%10+d<10;
+INSERT INTO item_fingerprints SELECT id,{VERSION},zeroblob(308),0,0 FROM items;
+INSERT INTO item_similarity_pairs SELECT i.id,i.id+d,{VERSION},91,1,NULL,NULL FROM items i CROSS JOIN (SELECT 1 d UNION ALL SELECT 2 UNION ALL SELECT 3) WHERE i.id<={paired} AND (i.id-1)%10+d<10;
 COMMIT;")).unwrap();
             let service = Similarity::new(db.pool.clone());
             let start = std::time::Instant::now();
-            let res = service.list(Query::default()).unwrap();
+            let res = service
+                .list(Query {
+                    part: Part::Groups,
+                    ..Default::default()
+                })
+                .unwrap();
             let cold = start.elapsed();
-            assert_eq!(res["total"], size / 10);
+            assert_eq!(res["total"], paired / 10);
             let start = std::time::Instant::now();
             let page = service
                 .list(Query {
+                    part: Part::Groups,
                     page: Some(2),
                     ..Default::default()
                 })
                 .unwrap();
             eprintln!(
-                "{size} items: cold {cold:?}, next page {:?}",
+                "{size} items ({paired} paired): cold {cold:?}, next page {:?}",
                 start.elapsed()
             );
             assert_eq!(page["groups"].as_array().unwrap().len(), 20);
