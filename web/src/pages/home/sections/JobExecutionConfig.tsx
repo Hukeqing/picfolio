@@ -64,18 +64,19 @@ export default function JobExecutionConfig({ task, onSaved }: { task: TaskInfo; 
     if (result) { onSaved(result); setEditing(false); toast('任务配置已保存，下次执行时生效。', { type: 'success' }) }
   }
   if (!task.id || !task.execution_config) return null
-  return <section className="home__task-detail-block">
+  return <section className="home__task-detail-block home__task-config">
     <div className="home__task-config-heading">
       <h3 className="home__task-detail-title">执行配置</h3>
       {!editing ? <Button variant="neutral" onClick={startEditing}>编辑</Button> : null}
     </div>
-    <p className="home__settings-note">配置仅对当前任务生效，正在执行的批次结束后使用新配置。时间预算不会中断正在处理的单项。</p>
+
     <div className="home__task-detail-grid">{fields.map((field) => <div className="home__task-detail-item" key={field.key}>
       <span>{field.label}</span>
       {editing
         ? <InputField type="number" ariaLabel={field.label} value={values[field.key] ?? ''} disabled={saving} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} />
         : <strong>{typeof currentValues[field.key] === 'number' ? String(currentValues[field.key]) : '—'}</strong>}
     </div>)}</div>
+    <p className="home__settings-note">当前任务下次执行时使用新配置。时间预算不会中断正在处理的单项。</p>
     {editing ? <div className="home__task-config-actions">
       <Button variant="neutral" disabled={saving} onClick={() => setEditing(false)}>取消</Button>
       <Button variant="primary" status={saving ? 'loading' : 'normal'} onClick={() => void save()}>保存配置</Button>

@@ -689,6 +689,16 @@ export const isBackgroundTask = (task: TaskInfo): boolean => task.category
   ? task.category === 'background'
   : ['similarity', 'generate_missing_snapshots', 'crawler', 'dispatch_events'].includes(task.kind ?? '')
 
+export function similarityBatchSummary(checkpoint: TaskInfo['checkpoint']) {
+  const count = checkpoint?.last_batch
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) return null
+  const retryFirst = checkpoint?.retry_first
+  return {
+    count,
+    priority: typeof retryFirst !== 'boolean' ? '未记录' : retryFirst ? '待重试图片' : '新图片',
+  }
+}
+
 export const getBackgroundTaskState = (task: TaskInfo, now = Date.now() / 1000) => {
   const status = (task.status ?? '').toLowerCase()
   if (task.paused) return { label: status === 'running' ? '本轮结束后暂停' : '已暂停', tone: '' }
